@@ -92,13 +92,6 @@ body.l17-arrive .home-moon-halo {
     letter-spacing: 0.12em;
     color: rgba(236, 208, 154, 0.7);
 }
-.l17-card-line {
-    margin-top: 0.3em;
-    font-size: 0.92rem;
-    line-height: 1.65;
-    letter-spacing: 0.03em;
-}
-.l17-card-line.is-empty { color: rgba(255, 248, 236, 0.45); }
 
 @media (prefers-reduced-motion: reduce) {
     .l17-note, .l17-card { transition: none; }

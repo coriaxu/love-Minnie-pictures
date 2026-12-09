@@ -4,40 +4,20 @@
  * 首页星盘里每一天是一颗点，每年 12 月 10 日那颗是金色的。
  * 这一天打开首页：星盘暗下来，只留金星；一根金线从 2009 年那颗起，
  * 一年一年连到月轮正上方"今天"那颗。连完金线留在盘上一整天，
- * 轻点任何一颗金星，看那一年的一句话（写在下面 LINES 里）。
+ * 轻点任何一颗金星，看它是哪一年、第几周年。
  *
  * - 几何与 js/home.js 的 layoutDisc() 完全一致，改那边要同步这里。
  * - 当天第一次打开播一遍，之后直接显示连好的星座；顶栏"十七年"可重播。
  * - 点一下或按任意键跳到结尾；系统"减少动态效果"时直接显示结尾。
- * - 预览：?date=2026-12-10&love17=1 （每次都播）；默认金线绕着月洞窗走，&l17path=chord 换成直线穿窗。
+ * - 预览：?date=2026-12-10&love17=1 （每次都播）。
+ * - 金线是直线，大多从月洞窗后面穿过；年份标签自动避开金线和别的星。
  */
 (function () {
     'use strict';
 
     // 正式开关：true 时每年 12 月 10 日自动出现；false 时只有带 ?love17 才出现
     const LIVE = false;
-
-    // 每一年的一句话：那年 12 月 10 日在哪、在做什么，或者那一年你们之间的一件事。
-    // 空着的那颗只显示年份和第几年。
-    const LINES = {
-        2009: '',
-        2010: '',
-        2011: '',
-        2012: '',
-        2013: '',
-        2014: '',
-        2015: '',
-        2016: '',
-        2017: '',
-        2018: '',
-        2019: '',
-        2020: '',
-        2021: '',
-        2022: '',
-        2023: '',
-        2024: '',
-        2025: ''
-    };
+    window.Love17Live = LIVE; // anniversary-effects.js 据此让出 12-10 的旧特效
 
     const START = new Date(2009, 11, 10);
     const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
@@ -48,7 +28,6 @@
 
     const params = new URLSearchParams(window.location.search);
     const preview = params.has('love17');
-    const pathMode = params.get('l17path') === 'chord' ? 'chord' : 'arc';
 
     const today = (() => {
         const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(params.get('date') || '');
@@ -121,20 +100,79 @@
         });
         const r = size * RING_RADIUS;
         pts.push({ x: center, y: center - r, r, a: -Math.PI / 2 });
+        placeLabels();
+    }
+
+    // ------------------------------------------------------------
+    // 年份标签的位置：绕着星试 24 个方向，挑离金线、别的星、前两颗的标签都最远的那个；
+    // 不进月洞窗和月轮（会被挡住），不碰外环刻字，不出画布
+    // ------------------------------------------------------------
+    let labels = [];
+    const labelText = (i) => (i === 0 ? ['2009.12.10', '泉州 · 第一天'] : [String(stars[i].year), null]);
+    const fontMain = () => `${Math.max(10, Math.round(size * 0.024))}px "Bodoni Moda", "LXGW WenKai Screen", serif`;
+    const fontSub = () => `${Math.max(9, Math.round(size * 0.024) - 2)}px "LXGW WenKai Screen", serif`;
+
+    function segDist(x, y, a, b) {
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+        return Math.hypot(x - (a.x + t * dx), y - (a.y + t * dy));
+    }
+
+    function placeLabels() {
+        const fs = Math.max(10, Math.round(size * 0.024));
+        const gap = Math.max(6, size * 0.012) + base * 2.5;
+        labels = [];
+        for (let i = 0; i < SEGMENTS; i++) {
+            const [text, sub] = labelText(i);
+            ctx.font = fontMain();
+            let w = ctx.measureText(text).width;
+            if (sub) {
+                ctx.font = fontSub();
+                w = Math.max(w, ctx.measureText(sub).width);
+            }
+            w += 6;
+            const h = sub ? fs * 2.45 : fs * 1.25;
+            const p = pts[i];
+            let best = null;
+            for (let c = 0; c < 24; c++) {
+                const ang = (c / 24) * Math.PI * 2;
+                const ux = Math.cos(ang);
+                const uy = Math.sin(ang);
+                const cx = p.x + ux * gap + (ux * w) / 2;
+                const cy = p.y + uy * gap + (uy * h) / 2;
+                let score = Infinity;
+                for (let gx = -1; gx <= 1; gx++) {
+                    for (let gy = -1; gy <= 1; gy++) {
+                        const x = cx + (gx * w) / 2;
+                        const y = cy + (gy * h) / 2;
+                        if (x < 2 || y < 2 || x > size - 2 || y > size - 2) score -= 1000;
+                        const rr = Math.hypot(x - center, y - center);
+                        if (rr < size * 0.272) score -= 1000;
+                        if (rr > size * 0.525) score -= 400;
+                        for (let s = 0; s < SEGMENTS; s++) score = Math.min(score, segDist(x, y, pts[s], pts[s + 1]));
+                        for (let j = 0; j < SEGMENTS; j++) {
+                            if (j !== i) score = Math.min(score, Math.hypot(x - pts[j].x, y - pts[j].y) - base * 3);
+                        }
+                        for (let j = Math.max(0, i - 2); j < i; j++) {
+                            const o = labels[j];
+                            const ox = Math.max(0, Math.abs(x - o.x) - o.w / 2);
+                            const oy = Math.max(0, Math.abs(y - o.y) - o.h / 2);
+                            score = Math.min(score, Math.hypot(ox, oy) - 2);
+                        }
+                    }
+                }
+                if (!best || score > best.score) best = { score, x: cx, y: cy, w, h };
+            }
+            labels.push(best);
+        }
     }
 
     // 第 i 段（pts[i] → pts[i+1]）上比例 f 处的点
     function along(i, f) {
         const p = pts[i];
         const q = pts[i + 1];
-        if (pathMode === 'chord') return { x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f };
-        // 绕窗走：角度取短的那一边，半径线性收拢，永远不穿过月洞窗
-        let d = q.a - p.a;
-        while (d > Math.PI) d -= Math.PI * 2;
-        while (d < -Math.PI) d += Math.PI * 2;
-        const a = p.a + d * f;
-        const r = p.r + (q.r - p.r) * f;
-        return { x: center + Math.cos(a) * r, y: center + Math.sin(a) * r };
+        return { x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f };
     }
 
     // ------------------------------------------------------------
@@ -153,7 +191,7 @@
         ctx.beginPath();
         ctx.moveTo(pts[0].x, pts[0].y);
         const whole = Math.floor(upto);
-        const steps = pathMode === 'chord' ? 1 : 24;
+        const steps = 1;
         for (let i = 0; i < Math.min(whole, SEGMENTS); i++) {
             for (let s = 1; s <= steps; s++) {
                 const p = along(i, s / steps);
@@ -175,34 +213,28 @@
         ctx.stroke();
     }
 
-    function label(p, text, sub, alpha) {
+    function label(i, alpha) {
         if (alpha <= 0.01) return;
-        let dx = p.x - center;
-        let dy = p.y - center;
-        const len = Math.hypot(dx, dy) || 1;
-        // 外圈的星往里标，免得撞上外环刻字
-        const dir = len > size * 0.44 ? -1 : 1;
-        const off = Math.max(10, size * 0.022) * dir;
-        const x = p.x + (dx / len) * off;
-        const y = p.y + (dy / len) * off;
-        dx *= dir;
-        dy *= dir;
-        ctx.textAlign = Math.abs(dx / len) < 0.3 ? 'center' : dx > 0 ? 'left' : 'right';
-        ctx.textBaseline = Math.abs(dy / len) < 0.3 ? 'middle' : dy > 0 ? 'top' : 'bottom';
+        const { x, y, h } = labels[i];
+        const [text, sub] = labelText(i);
         const fs = Math.max(10, Math.round(size * 0.024));
-        ctx.font = `${fs}px "Bodoni Moda", "LXGW WenKai Screen", serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = `rgba(20, 11, 32, ${(alpha * 0.92).toFixed(3)})`; // 字下垫一圈夜色，压住身后的点
+        const ty = sub ? y - h / 2 + fs * 0.62 : y;
+        ctx.font = fontMain();
+        ctx.strokeText(text, x, ty);
         ctx.fillStyle = `rgba(255, 238, 200, ${alpha.toFixed(3)})`;
-        ctx.shadowColor = 'rgba(14, 8, 23, 0.9)';
-        ctx.shadowBlur = 6;
-        ctx.fillText(text, x, y);
+        ctx.fillText(text, x, ty);
         if (sub) {
-            ctx.font = `${Math.max(9, fs - 2)}px "LXGW WenKai Screen", serif`;
-            ctx.fillStyle = `rgba(255, 238, 200, ${(alpha * 0.72).toFixed(3)})`;
-            const lineGap = fs * 1.35;
-            const sy = ctx.textBaseline === 'bottom' ? y - lineGap : y + lineGap;
+            const sy = ty + fs * 1.3;
+            ctx.font = fontSub();
+            ctx.strokeText(sub, x, sy);
+            ctx.fillStyle = `rgba(255, 238, 200, ${(alpha * 0.75).toFixed(3)})`;
             ctx.fillText(sub, x, sy);
         }
-        ctx.shadowBlur = 0;
     }
 
     function draw(now) {
@@ -245,10 +277,9 @@
             for (let i = 0; i < SEGMENTS; i++) {
                 if (litAt[i] === undefined) continue;
                 const since = now - litAt[i];
-                const hold = i === 0 ? 2000 : 900;
-                const alpha = since < 220 ? since / 220 : since < 220 + hold ? 1 : Math.max(0, 1 - (since - 220 - hold) / 500);
-                if (i === 0) label(pts[i], '2009.12.10', '泉州 · 第一天', alpha);
-                else label(pts[i], String(stars[i].year), null, alpha * 0.9);
+                const hold = i === 0 ? 2600 : 1500;
+                const alpha = since < 260 ? since / 260 : since < 260 + hold ? 1 : Math.max(0, 1 - (since - 260 - hold) / 600);
+                label(i, i === 0 ? alpha : alpha * 0.92);
             }
         }
     }
@@ -256,8 +287,8 @@
     // ------------------------------------------------------------
     // 时间线
     // ------------------------------------------------------------
-    // 每段越来越快（最后一段除外：到"今天"要慢下来）
-    const segDur = (i) => (i === SEGMENTS - 1 ? 1300 : Math.max(170, 640 * Math.pow(0.88, i)));
+    // 每段稍稍加快（最后一段除外：到"今天"要慢下来）。全程约 16 秒，点一下可跳到结尾
+    const segDur = (i) => (i === SEGMENTS - 1 ? 1900 : Math.max(580, 1050 * Math.pow(0.955, i)));
     const ease = (t) => 1 - Math.pow(1 - t, 3);
 
     let playing = false;
@@ -280,8 +311,8 @@
         setPhase('playing');
         note.classList.remove('is-shown');
 
-        const DIM_MS = 900;
-        const FIRST_HOLD = 1100;
+        const DIM_MS = 1000;
+        const FIRST_HOLD = 1600;
         const t0 = performance.now();
         const segStart = [];
         let acc = t0 + DIM_MS + FIRST_HOLD;
@@ -371,11 +402,11 @@
     // 一行小注：告诉她金星能点
     const note = document.createElement('p');
     note.className = 'l17-note';
-    note.innerHTML = `<span class="ts-u">${hanNum(SEGMENTS)}颗金星，</span><span class="ts-u">各是一个 12 月 10 日。</span><wbr><span class="ts-u">轻点一颗，</span><span class="ts-u">看看那一年。</span>`;
+    note.innerHTML = `<span class="ts-u">${hanNum(SEGMENTS)}颗金星，</span><span class="ts-u">各是一个 12 月 10 日。</span><wbr><span class="ts-u">轻点一颗，</span><span class="ts-u">看看是哪一年。</span>`;
     (document.getElementById('home-meta') || status).after(note);
 
     // ------------------------------------------------------------
-    // 轻点金星：那一年的一句话
+    // 轻点金星：是哪一年、第几周年
     // ------------------------------------------------------------
     const card = document.createElement('div');
     card.className = 'l17-card';
@@ -392,12 +423,9 @@
 
     function openCard(i) {
         const p = pts[i];
-        const line = (LINES[stars[i].year] || '').trim();
         card.innerHTML =
             `<span class="l17-card-year num">${stars[i].year}<span class="l17-card-md">.12.10</span></span>` +
-            `<span class="l17-card-ord">${ordinal(i)}</span>` +
-            (line ? `<span class="l17-card-line">${line}</span>`
-                : preview ? '<span class="l17-card-line is-empty">（这里放这一年的一句话）</span>' : '');
+            `<span class="l17-card-ord">${ordinal(i)}</span>`;
         const right = p.x > center;
         const below = p.y < center;
         card.style.left = `${((p.x / size) * 100).toFixed(2)}%`;
@@ -486,6 +514,12 @@
             layout();
             draw(performance.now());
         }, 140);
+    });
+
+    document.fonts?.ready.then(() => {
+        if (!size) return;
+        layout();
+        draw(performance.now());
     });
 
     function start() {

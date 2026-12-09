@@ -100,7 +100,10 @@
         const todayShort = getTodayString();
         const onceMatch = ANNIVERSARIES.find(a => a.once === todayFull);
         if (onceMatch) return onceMatch;
-        return ANNIVERSARIES.find(a => a.date === todayShort);
+        const match = ANNIVERSARIES.find(a => a.date === todayShort);
+        // 恋爱纪念日交给 js/love-17.js 的星座连线，旧的掉落特效不再播
+        if (match && match.id === 'love-anniversary' && window.Love17Live) return undefined;
+        return match;
     };
 
     const hasShownToday = (id) => {
