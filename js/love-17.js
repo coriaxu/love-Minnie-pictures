@@ -17,7 +17,7 @@
     'use strict';
 
     // 正式开关：true 时每年 12 月 10 日自动出现；false 时只有带 ?love17 才出现
-    const LIVE = false;
+    const LIVE = true;
     window.Love17Live = LIVE; // anniversary-effects.js 据此让出 12-10 的旧特效
 
     const START = new Date(2009, 11, 10);
