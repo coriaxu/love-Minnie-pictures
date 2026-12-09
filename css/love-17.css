@@ -1,0 +1,105 @@
+/* 恋爱纪念日 · 星座连线（js/love-17.js） */
+
+.l17-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+/* 连线时星盘暗下去，只留金星；连完回来一半，让金线看得见 */
+body.l17-playing .home-disc-canvas { opacity: 0.22; transition: opacity 900ms var(--lm-in-out); }
+body.l17-done .home-disc-canvas { opacity: 0.6; transition-duration: 1400ms; }
+body.l17-playing .home-ring-dot:not(.is-today) { opacity: 0.35; transition: opacity 900ms var(--lm-in-out); }
+body.l17-done .home-ring-dot { transition: opacity 1400ms var(--lm-in-out), transform var(--lm-feedback) var(--lm-ease), background-color var(--lm-feedback) ease, box-shadow var(--lm-feedback) ease; }
+
+/* 今天那颗：连到时亮一下，之后一整天带一圈光 */
+body.l17-done .home-ring-dot.is-today {
+    box-shadow: 0 0 0 calc(var(--dot) * 0.9) rgba(236, 208, 154, 0.14), 0 0 calc(var(--dot) * 4) rgba(255, 220, 150, 0.7);
+}
+body.l17-arrive .home-ring-dot.is-today {
+    animation: l17-today 1500ms var(--lm-ease) both;
+}
+@keyframes l17-today {
+    0% { transform: scale(1.45); box-shadow: 0 0 0 0 rgba(255, 226, 160, 0.6), 0 0 0 rgba(255, 220, 150, 0); }
+    30% { transform: scale(3.2); box-shadow: 0 0 0 calc(var(--dot) * 3) rgba(255, 226, 160, 0), 0 0 calc(var(--dot) * 9) rgba(255, 220, 150, 0.95); }
+    100% { transform: scale(1.45); box-shadow: 0 0 0 calc(var(--dot) * 0.9) rgba(236, 208, 154, 0.14), 0 0 calc(var(--dot) * 4) rgba(255, 220, 150, 0.7); }
+}
+
+/* 月洞窗外那圈金线跟着暖起来 */
+body.l17-done .home-moon-halo {
+    transition: box-shadow 1400ms var(--lm-ease);
+    box-shadow: 0 0 calc(22px + var(--hold) * 40px) rgba(236, 208, 154, calc(0.2 + var(--hold) * 0.3)), 0 0 90px rgba(236, 192, 111, 0.12);
+}
+body.l17-arrive .home-moon-halo {
+    animation: l17-halo 1500ms var(--lm-ease) both;
+}
+@keyframes l17-halo {
+    0% { box-shadow: 0 0 12px rgba(236, 208, 154, 0.06); }
+    35% { box-shadow: 0 0 46px rgba(255, 222, 160, 0.55), 0 0 140px rgba(236, 192, 111, 0.3); }
+    100% { box-shadow: 0 0 22px rgba(236, 208, 154, 0.2), 0 0 90px rgba(236, 192, 111, 0.12); }
+}
+
+/* 小注 */
+.l17-note {
+    margin: 0.2em 0 0;
+    font-size: clamp(0.74rem, 3.1vw, 0.9rem);
+    line-height: 1.7;
+    letter-spacing: 0.06em;
+    color: rgba(236, 208, 154, 0.72);
+    text-wrap: balance;
+    opacity: 0;
+    transform: translateY(4px);
+    transition: opacity 900ms var(--lm-ease), transform 900ms var(--lm-ease);
+}
+.l17-note.is-shown { opacity: 1; transform: none; }
+
+/* 金星卡片 */
+.l17-card {
+    position: absolute;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25em;
+    width: max-content;
+    max-width: min(15em, 62vw);
+    padding: 0.8em 1em 0.85em;
+    border-radius: 12px;
+    background: rgba(28, 17, 42, 0.82);
+    border: 1px solid rgba(236, 208, 154, 0.32);
+    box-shadow: 0 10px 30px rgba(8, 4, 16, 0.55), 0 0 24px rgba(236, 192, 111, 0.12);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    color: var(--paper, #fff8ec);
+    text-align: left;
+    pointer-events: auto;
+    opacity: 0;
+    transition: opacity var(--lm-enter) var(--lm-ease), translate var(--lm-enter) var(--lm-ease);
+    translate: 0 4px;
+}
+.l17-card.is-open { opacity: 1; translate: 0 0; }
+
+.l17-card-year {
+    font-family: var(--font-num, serif);
+    font-size: 1.35rem;
+    line-height: 1.1;
+    color: var(--gold, #ecd09a);
+}
+.l17-card-md { font-size: 0.62em; opacity: 0.7; margin-left: 0.1em; }
+.l17-card-ord {
+    font-size: 0.78rem;
+    letter-spacing: 0.12em;
+    color: rgba(236, 208, 154, 0.7);
+}
+.l17-card-line {
+    margin-top: 0.3em;
+    font-size: 0.92rem;
+    line-height: 1.65;
+    letter-spacing: 0.03em;
+}
+.l17-card-line.is-empty { color: rgba(255, 248, 236, 0.45); }
+
+@media (prefers-reduced-motion: reduce) {
+    .l17-note, .l17-card { transition: none; }
+}
