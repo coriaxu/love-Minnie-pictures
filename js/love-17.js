@@ -7,7 +7,8 @@
  * 轻点任何一颗金星，看它是哪一年、第几周年。
  *
  * - 几何与 js/home.js 的 layoutDisc() 完全一致，改那边要同步这里。
- * - 当天第一次打开播一遍，之后直接显示连好的星座；顶栏"十七年"可重播。
+ * - 当天第一次打开：星盘暗下、金星呼吸，月洞窗上一枚"点亮十七年"按钮，她点了才开始连；
+ *   连过以后再打开直接显示连好的星座；顶栏"十七年"可重播。
  * - 点一下或按任意键跳到结尾；系统"减少动态效果"时直接显示结尾。
  * - 预览：?date=2026-12-10&love17=1 （每次都播）。
  * - 金线是直线，大多从月洞窗后面穿过；年份标签自动避开金线和别的星。
@@ -296,13 +297,36 @@
     const statusLine = `${hanNum(years)}年了。`;
 
     function setPhase(phase) {
+        body.classList.toggle('l17-waiting', phase === 'waiting');
         body.classList.toggle('l17-playing', phase === 'playing');
         body.classList.toggle('l17-done', phase === 'done');
+    }
+
+    // 等她点：金星在暗下去的星盘上慢慢呼吸
+    function wait() {
+        cancelAnimationFrame(raf);
+        setPhase('waiting');
+        startBtn.hidden = false;
+        requestAnimationFrame(() => startBtn.classList.add('is-shown'));
+        const t0 = performance.now();
+        const breathe = (now) => {
+            if (!body.classList.contains('l17-waiting')) return;
+            dim = Math.min(1, (now - t0) / 1000);
+            draw(now);
+            raf = requestAnimationFrame(breathe);
+        };
+        raf = requestAnimationFrame(breathe);
+    }
+
+    function hideStart() {
+        startBtn.classList.remove('is-shown');
+        setTimeout(() => { if (!startBtn.classList.contains('is-shown')) startBtn.hidden = true; }, 400);
     }
 
     function play() {
         cancelAnimationFrame(raf);
         closeCard();
+        hideStart();
         settled = false;
         progress = 0;
         dim = 0;
@@ -347,6 +371,7 @@
     // arrived：是真的连到了今天（有一点光），还是跳过 / 直接显示
     function finish(arrived) {
         cancelAnimationFrame(raf);
+        hideStart();
         playing = false;
         progress = SEGMENTS;
         dim = 1;
@@ -487,6 +512,23 @@
         } else if (event.key === 'Escape') closeCard();
     }, true);
 
+    // 开始按钮：盖在月洞窗正中
+    const startBtn = document.createElement('button');
+    startBtn.type = 'button';
+    startBtn.className = 'l17-start';
+    startBtn.hidden = true;
+    startBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6L4.5 11l5.6-1.9z"/></svg>' +
+        `<span>点亮${hanNum(years)}年</span>`;
+    // 不让星盘把这一下当成转月轮
+    startBtn.addEventListener('pointerdown', (event) => event.stopPropagation());
+    startBtn.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (reduced.matches) finish(false);
+        else play();
+    });
+    disc.appendChild(startBtn);
+
     // 重播
     document.querySelectorAll('.home-top-end, .home-foot-nav').forEach((bar) => {
         const btn = document.createElement('button');
@@ -526,11 +568,11 @@
         layout();
         let seen = false;
         try { seen = localStorage.getItem(STORAGE_KEY) === iso; } catch (err) { /* 读不到就当没看过 */ }
-        if (reduced.matches || (seen && !preview)) {
+        if (seen && !preview) {
             finish(false);
             return;
         }
-        play();
+        wait();
     }
 
     // 等首页版面就位（home.js 加上 is-ready），再留一口气
@@ -555,5 +597,5 @@
         watch.observe(body, { attributes: true, attributeFilter: ['class'] });
     }
 
-    window.Love17 = { replay: play };
+    window.Love17 = { replay: play, live: LIVE };
 })();
