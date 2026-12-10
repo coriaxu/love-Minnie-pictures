@@ -389,7 +389,10 @@
         }, arrived ? 1200 : 0);
         applyStatus(true);
         note.classList.add('is-shown');
-        try { localStorage.setItem(STORAGE_KEY, iso); } catch (err) { /* 隐私模式：下次再播一遍也无妨 */ }
+        // 预览（?love17）不记"看过"，免得测试时用的日期到了正式那天被当成已看
+        if (!preview) {
+            try { localStorage.setItem(STORAGE_KEY, iso); } catch (err) { /* 隐私模式：下次再播一遍也无妨 */ }
+        }
     }
 
     // ------------------------------------------------------------
