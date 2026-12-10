@@ -578,3 +578,8 @@ bug：canvas 的 z-index: -1 让它在父元素层叠上下文里位于"背景�
 再叠 `backdrop-filter: blur(3px) saturate(1.08)`，把信纸正后方的星点轻微模糊，避免锐利星点干扰文字阅读。
 
 通用结论：**容器半透明 + 子元素不透明的需求，必须用 `background: rgba(...)`，绝对不能用 `opacity` 属性**。opacity 是节点级整体透明度（包括所有子节点），background-color 是仅作用于背景的颜色 alpha。这是 CSS 入门级陷阱，但每次想"快速半透明"时还是容易踩。
+
+
+## 2026-12-10 · 给元素写了 display 后，hidden 属性失效（正言）
+
+`[hidden]` 只是浏览器默认样式里的 `display:none`，作者样式里只要给同一元素写了 `display:flex / inline-flex`，`hidden` 就不起作用了。17 周年的"点亮十七年"按钮淡出后加了 `hidden`，实际仍以透明状态盖在月洞窗正中，点窗会重播动画而不是拆开画信。凡是自定义了 display 又靠 `hidden` 收起的元素，补一条 `.x[hidden] { display: none; }`；淡出期间再加 `pointer-events: none`。本地测试只截图没点窗，所以没发现；线上验收要把"收起之后再点下面的东西"走一遍。
