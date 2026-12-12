@@ -185,18 +185,6 @@
             .join('<br>');
     }
 
-    // 整段不拆（日期、按钮、短标签）
-    function nowrap(text) {
-        return `<span class="ts-u">${escapeHtml(text)}</span>`;
-    }
-
-    // 若干片段，片段内不拆，片段之间用分隔符连接并允许换行
-    function join(parts, separator = ' · ') {
-        return parts.filter(Boolean)
-            .map(nowrap)
-            .join(`<span class="ts-sep">${escapeHtml(separator)}</span><wbr>`);
-    }
-
     // ----------------------------------------------------------------
     // 标题字号自适应
     // ----------------------------------------------------------------
@@ -325,23 +313,5 @@
         document.fonts.addEventListener?.('loadingdone', refitAll);
     }
 
-    // ----------------------------------------------------------------
-    // 画信文字解析："♥️ 今日份爱你 中秋节快乐" → { theme: '中秋节快乐', ritual: true }
-    // ----------------------------------------------------------------
-    function parseLetter(raw) {
-        const text = String(raw ?? '').replace(/\uFE0F/g, '').trim();
-        const lines = text.split(/\r?\n/);
-        const first = lines[0].replace(/^[♥❤]\s*/, '').trim();
-        const rest = lines.slice(1).join('\n').trim();
-        const ritual = /今日份爱你/.test(first);
-        let theme = first
-            .replace(/[，,、\s]*今日份爱你[，,、!！~～:：\-－—–\s]*/, ' ')
-            .replace(/[♥❤]/g, '')
-            .trim();
-        // "今日份爱你-日式漫画风格"：开头结尾的分隔符不进标题
-        theme = theme.replace(/^[，,、:：\-－—–\s]+|[，,、:：\-－—–\s]+$/g, '');
-        return { theme, ritual, rest };
-    }
-
-    window.Typeset = { html, nowrap, join, fit, unfit, refitAll, parseLetter, escapeHtml };
+    window.Typeset = { html, fit, unfit, escapeHtml };
 })();

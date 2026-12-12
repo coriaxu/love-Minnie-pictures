@@ -41,7 +41,6 @@
     const detailImage = $('detail-image');
     const detailTitle = $('detail-title');
     const detailDate = $('detail-date');
-    const detailDescription = $('detail-description');
     const detailLetter = $('detail-letter');
     const detailClose = $('detail-close');
 
@@ -83,12 +82,9 @@
         return new Date(y, m - 1, d);
     };
 
-    const escapeHtml = (text) => String(text)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
+    // 断行脚本没加载时也能读原文。标题和属性中的特殊字符仍需转义。
+    const escapeHtml = TS?.escapeHtml || (text => String(text).replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`));
+    const typeset = TS?.html || escapeHtml;
 
     // 首页链接带上预览日期
     const homeHref = PREVIEW_DATE ? `index.html?date=${formatDateISO(PREVIEW_DATE)}` : 'index.html';
@@ -98,13 +94,10 @@
     });
 
     // 只展示"今天"及以前的画信（预览旧日期时也一样）
-    let galleryData = [];   // 新 → 旧
+    // 从第一封排到最近一封。编号、翻页和胶卷都用这个顺序，长廊倒着读。
+    let galleryData = [];
     let dataByDate = {};
-    let sortedDates = [];   // 旧 → 新
-    let chronoIndex = new Map();
     let selectedDate = getToday();
-
-    const getChronoNo = (item) => chronoIndex.get(item.date) || 0;
 
     // 小图（画历圆窗、胶卷条、特别日子）用 images/thumbs/ 里的缩略图（tools/make_thumbs.py 生成）；
     // 新画还没补缩略图时，加载失败就退回原图
@@ -150,17 +143,10 @@
     }
     addEventListener('pagehide', saveRatios);
 
-    function getArtworkThemeText(item) {
-        const raw = String(item.loveLetter || item.title || item.description || '');
-        const match = raw.match(/今日份爱你[,，、\s]*(.+)$/);
-        if (match) return match[1].trim();
-        return raw.replace(/^♥️\s*/, '').trim();
-    }
-
     function getArtworkLabel(item) {
         const d = item.dateObj;
         const dateLabel = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
-        const theme = getArtworkThemeText(item);
+        const theme = letterParts(item).title;
         return theme ? `${dateLabel}，${theme}` : dateLabel;
     }
 
@@ -405,8 +391,18 @@
 
     // 画信文字 → 主题（标题）、是否长句、有没有"今日份爱你"、以及后面多出来的段落
     function letterParts(item) {
-        const raw = item.loveLetter || item.description || '';
-        const { theme, ritual, rest } = TS.parseLetter(raw);
+        const raw = item.loveLetter || item.description || item.title || '';
+        const text = String(raw ?? '').replace(/\uFE0F/g, '').trim();
+        const lines = text.split(/\r?\n/);
+        const first = lines[0].replace(/^[♥❤]\s*/, '').trim();
+        const rest = lines.slice(1).join('\n').trim();
+        const ritual = /今日份爱你/.test(first);
+        let theme = first
+            .replace(/[，,、\s]*今日份爱你[，,、!！~～:：\-－—–\s]*/, ' ')
+            .replace(/[♥❤]/g, '')
+            .trim();
+        // "今日份爱你-日式漫画风格"：开头结尾的分隔符不进标题
+        theme = theme.replace(/^[，,、:：\-－—–\s]+|[，,、:：\-－—–\s]+$/g, '');
         const title = theme || (ritual ? '今日份爱你' : '');
         const isLong = Array.from(title.replace(/\s/g, '')).length > 16;
         return { title, isLong, ritual: ritual && !!theme, rest };
@@ -462,9 +458,10 @@
     }
 
     // 印章：同一封信只盖一次（记在这台设备上），第二次打开时它已经在那儿了
+    const preview = PREVIEW_DATE || params.has('lmdev') || params.has('anniversary') || params.has('d6k');
     const STAMP_KEY = 'love-minnie-stamped-v1';
     function maybeStamp(seal, date) {
-        if (!seal) return;
+        if (!seal || preview) return;
         seal.classList.remove('is-stamping');
         let stamped = [];
         try {
@@ -553,12 +550,6 @@
     //   宽卡片：画在左、信在右；窄卡片（手机、平板竖屏）：画在上、信在下。
     // 今天的画还没上时，展示最近一封，并注明"今天这封还在路上"。
     // ============================================================
-    function getHeroPick() {
-        const todayItem = dataByDate[formatDateISO(getToday())];
-        if (todayItem) return { item: todayItem, isToday: true };
-        return galleryData.length ? { item: galleryData[0], isToday: false } : null;
-    }
-
     function layoutHero() {
         const img = $('today-hero-img');
         if (!heroEl || heroEl.hidden || !img || heroEl.offsetParent === null) return;
@@ -602,7 +593,7 @@
         const titleEl = $('today-hero-title');
         if (titleEl && !titleEl.classList.contains('is-long')) {
             const chars = Array.from(titleEl.textContent.replace(/\s/g, '')).length;
-            TS.fit(titleEl, {
+            TS?.fit(titleEl, {
                 max: compact ? 34 : stacked ? (isMobileLayout() ? 40 : 46) : 56,
                 min: stacked || compact ? 24 : 28,
                 maxLines: chars <= 8 ? 1 : 2
@@ -666,32 +657,30 @@
     }
 
     let heroEntered = false;
-    function renderTodayHero(forcedPick) {
-        if (!heroEl) return null;
-        const pick = forcedPick || getHeroPick();
-        if (!pick) {
+    function renderTodayHero(item = galleryData.at(-1), asToday = false) {
+        if (!item) {
             heroEl.hidden = true;
             return null;
         }
 
-        const { item, isToday } = pick;
         const d = item.dateObj;
         const daysAgo = diffDays(d, getToday());
+        const isToday = asToday || daysAgo === 0;
         const label = isToday ? '今天' : (daysAgo === 1 ? '昨天' : '最近一封');
-        const no = getChronoNo(item);
+        const no = item.index + 1;
         const dayNo = getDayNumber(d);
 
         $('today-hero-postmark').innerHTML = postmarkSvg(d, no, dayNo);
         $('today-hero-no').innerHTML = unit(`第 <span class="num">${no}</span> 封画信`);
         const note = $('today-hero-note');
         note.hidden = isToday;
-        note.textContent = isToday ? '' : `今天这封还在路上，这是${label === '昨天' ? '昨天' : '最近'}的`;
+        note.textContent = isToday ? '' : `今天这封还在路上，这是${daysAgo === 1 ? '昨天' : '最近'}的`;
 
         const parts = letterParts(item);
         const titleEl = $('today-hero-title');
-        titleEl.innerHTML = TS.html(parts.title);
+        titleEl.innerHTML = typeset(parts.title);
         titleEl.classList.toggle('is-long', parts.isLong);
-        if (parts.isLong) TS.unfit(titleEl);
+        if (parts.isLong) TS?.unfit(titleEl);
         $('today-hero-sign').innerHTML = signHtml(parts);
         $('today-hero-date').innerHTML =
             unit(`<span class="num">${d.getFullYear()}</span> 年 <span class="num">${d.getMonth() + 1}</span> 月 <span class="num">${d.getDate()}</span> 日`) + SEP +
@@ -721,7 +710,7 @@
         img.src = fullSrc(item);
         if (img.complete && img.naturalWidth) unveil();
         img.alt = getArtworkLabel(item);
-        $('today-hero-art').setAttribute('aria-label', `看大图：${label}的画，${getArtworkLabel(item)}`);
+        $('today-hero-art').setAttribute('aria-label', `看大图：${label}的画，${img.alt}`);
         heroEl.setAttribute('aria-label', `${label}的画信`);
 
         maybeStamp($('today-hero-seal'), item.date);
@@ -806,7 +795,8 @@
         const html = [];
         const months = [];
         let month = '';
-        galleryData.forEach((item, i) => {
+        for (let i = galleryData.length - 1; i >= 0; i--) {
+            const item = galleryData[i];
             const d = item.dateObj;
             const key = item.date.slice(0, 7);
             if (key !== month) {
@@ -822,14 +812,14 @@
             const isToday = item.date === todayStr;
             const moon = moonStyle(moonLit(d), 13);
             const tag = corridorTag(item, isToday);
-            const title = letterParts(item).title || getArtworkThemeText(item);
+            const title = letterParts(item).title;
             const src = thumbSrc(item);
             const label = `${d.getMonth() + 1}月${d.getDate()}日，${title}，在一起的第 ${getDayNumber(d)} 天`;
             const ratio = knownRatio(item.filename);
             html.push(
                 `<button type="button" class="cor-item${isToday ? ' is-today' : ''}" data-date="${item.date}" aria-label="${escapeHtml(label)}"${ratio ? ` style="--r:${ratio}"` : ''}>` +
                 '<span class="cor-frame">' +
-                `<img class="cor-img" src="${src}" data-full="${fullSrc(item)}" alt="" loading="${i < 3 ? 'eager' : 'lazy'}" decoding="async">` +
+                `<img class="cor-img" src="${src}" data-full="${fullSrc(item)}" alt="" loading="${i >= galleryData.length - 3 ? 'eager' : 'lazy'}" decoding="async">` +
                 '</span>' +
                 '<span class="cor-cap"><span class="cor-cap-row"><span class="cor-when">' +
                 `<span class="cor-date">${pad2(d.getMonth() + 1)}.${pad2(d.getDate())}</span>` +
@@ -840,7 +830,7 @@
                 '</span>' +
                 `<span class="cor-title">${escapeHtml(title)}</span></span></button>`
             );
-        });
+        }
         corridorScroll.innerHTML = html.join('');
         corridorItems = [...corridorScroll.querySelectorAll('.cor-item')];
         corridorLandmarks = corridorItems.filter(card => {
@@ -894,8 +884,8 @@
         ).join('');
 
         const fmt = (d) => `${d.getFullYear()}.${pad2(d.getMonth() + 1)}.${pad2(d.getDate())}`;
-        $('corridor-start').textContent = fmt(galleryData[0].dateObj);
-        $('corridor-end').textContent = fmt(galleryData[galleryData.length - 1].dateObj);
+        $('corridor-start').textContent = fmt(galleryData.at(-1).dateObj);
+        $('corridor-end').textContent = fmt(galleryData[0].dateObj);
         // 手机一屏一幅：一进来就把今天这幅放在正中
         if (isMobileLayout()) scrollCorridorTo(corridorScroll.querySelector('.cor-item'), false);
         scheduleCorridorMarks();
@@ -1095,12 +1085,8 @@
     let calMonth = new Date(getToday().getFullYear(), getToday().getMonth(), 1);
     let calBuilt = false;
 
-    const firstLetterMonth = () => {
-        const first = sortedDates.length ? parseISO(sortedDates[0]) : getToday();
-        return new Date(first.getFullYear(), first.getMonth(), 1);
-    };
-    const thisMonth = () => new Date(getToday().getFullYear(), getToday().getMonth(), 1);
     const monthKey = (d) => d.getFullYear() * 12 + d.getMonth();
+    const firstMonthKey = () => monthKey(galleryData[0]?.dateObj || getToday());
 
     function renderCalendar() {
         calBuilt = true;
@@ -1117,34 +1103,21 @@
         $('cal-en').textContent = `${MONTH_EN[m]} · ${y}`;
         document.title = `Love Minnie · 画历 · ${y}年${m + 1}月`;
 
-        // 这个月有几封、该有几封
-        const monthPrefix = `${y}-${pad2(m + 1)}`;
-        const count = sortedDates.filter((iso) => iso.startsWith(monthPrefix)).length;
-        const firstIso = sortedDates[0] || todayStr;
-        let possible = 0;
-        for (let day = 1; day <= daysIn; day++) {
-            const iso = `${monthPrefix}-${pad2(day)}`;
-            if (iso >= firstIso && iso <= todayStr) possible++;
-        }
-        const countEl = $('cal-count');
-        if (!count) {
-            countEl.textContent = monthKey(calMonth) > monthKey(today) ? '花期未至。' : '这个月还没有画信。';
-        } else if (count >= possible) {
-            countEl.innerHTML = `<span class="num">${count}</span> 封画信，一天不落。`;
-        } else {
-            countEl.innerHTML = `已收到 <span class="num">${count}</span> 封画信。`;
-        }
-
         // 前后月
         const prev = new Date(y, m - 1, 1);
         const next = new Date(y, m + 1, 1);
         $('cal-prev-label').textContent = MONTH_CN[prev.getMonth()];
         $('cal-next-label').textContent = MONTH_CN[next.getMonth()];
-        calPrev.disabled = monthKey(prev) < monthKey(firstLetterMonth());
-        calNext.disabled = monthKey(next) > monthKey(thisMonth());
+        calPrev.disabled = monthKey(prev) < firstMonthKey();
+        calNext.disabled = monthKey(next) > monthKey(today);
         calPrev.setAttribute('aria-label', `上个月：${prev.getFullYear()}年${prev.getMonth() + 1}月`);
         calNext.setAttribute('aria-label', `下个月：${next.getFullYear()}年${next.getMonth() + 1}月`);
 
+        const monthPrefix = `${y}-${pad2(m + 1)}`;
+        const firstIso = galleryData[0]?.date || todayStr;
+        let count = 0;
+        let possible = 0;
+        const specials = [];
         const cells = [];
         for (let i = 0; i < firstDow; i++) cells.push('<span class="cal-day is-blank" aria-hidden="true"></span>');
         for (let day = 1; day <= daysIn; day++) {
@@ -1153,6 +1126,10 @@
             const future = iso > todayStr;
             const isToday = iso === todayStr;
             const special = specialFor(iso);
+            if (item) count++;
+            if (!future && iso >= firstIso) possible++;
+            if (special) specials.push({ iso, day, name: special.name, love: special.love });
+            if (day === fullDay) specials.push({ iso, day, name: '满月', moon: true });
             const cls = ['cal-day'];
             if (!item && !future) cls.push('is-empty');
             if (future) cls.push('is-future');
@@ -1160,7 +1137,7 @@
             if (day === fullDay) cls.push('is-full');
             if (special && !isToday) cls.push(special.love ? 'is-love' : 'is-gold');
             const art = item ? `<img src="${thumbSrc(item)}" data-full="${fullSrc(item)}" alt="" loading="lazy" decoding="async">` : '';
-            const title = item ? (letterParts(item).title || getArtworkThemeText(item)) : '';
+            const title = item ? letterParts(item).title : '';
             const bits = [`${m + 1}月${day}日`];
             if (title) bits.push(title);
             if (special) bits.push(special.name);
@@ -1178,14 +1155,15 @@
             );
         }
         calGrid.innerHTML = cells.join('');
-        // 这个月的特别日子：生日、纪念日、满月
-        const specials = [];
-        for (let day = 1; day <= daysIn; day++) {
-            const iso = `${monthPrefix}-${pad2(day)}`;
-            const special = specialFor(iso);
-            if (special) specials.push({ iso, day, name: special.name, love: !!special.love });
-            if (day === fullDay) specials.push({ iso, day, name: '满月', moon: true });
+        const countEl = $('cal-count');
+        if (!count) {
+            countEl.textContent = '这个月还没有画信。';
+        } else if (count === possible) {
+            countEl.innerHTML = `<span class="num">${count}</span> 封画信，一天不落。`;
+        } else {
+            countEl.innerHTML = `已收到 <span class="num">${count}</span> 封画信。`;
         }
+
         const listHtml = specials.map((s) => {
             const item = dataByDate[s.iso];
             const future = s.iso > todayStr;
@@ -1211,7 +1189,7 @@
 
     function shiftCalendar(offset) {
         const next = new Date(calMonth.getFullYear(), calMonth.getMonth() + offset, 1);
-        if (monthKey(next) < monthKey(firstLetterMonth()) || monthKey(next) > monthKey(thisMonth())) return;
+        if (monthKey(next) < firstMonthKey() || monthKey(next) > monthKey(getToday())) return;
         calMonth = next;
         renderCalendar();
         enter(calGrid, offset * 8);
@@ -1244,10 +1222,10 @@
     // 随机重温：从历史画信里随机抽一封打开
     $('memory-lane-btn').addEventListener('click', () => {
         if (!galleryData.length) return;
-        const todayISO = formatDateISO(getToday());
-        const pool = galleryData.filter((d) => d.date !== todayISO);
-        const source = pool.length ? pool : galleryData;
-        openItem(source[Math.floor(Math.random() * source.length)]);
+        // 有旧信时跳过今天。只有今天这一封时仍然可以打开。
+        const hasToday = galleryData.at(-1).date === formatDateISO(getToday());
+        const count = hasToday && galleryData.length > 1 ? galleryData.length - 1 : galleryData.length;
+        openItem(galleryData[Math.floor(Math.random() * count)]);
     });
 
     // ============================================================
@@ -1312,12 +1290,11 @@
     function renderTimeline() {
         if (hiddenTimeline.matches || timelineContainer.childElementCount) return;
         // 只放已经收到的画信；还没到的日子不占位（原来末尾有 5 个虚线空框，像没加载出来的图）
-        const allItems = [...galleryData].reverse();
         const selectedKey = formatDateISO(selectedDate);
-        const selectedIndex = Math.max(0, allItems.findIndex((item) => item.date === selectedKey));
+        const selectedIndex = dataByDate[selectedKey]?.index ?? 0;
 
         let month = '';
-        allItems.forEach((item, index) => {
+        galleryData.forEach((item, index) => {
             const thumb = document.createElement('button');
             thumb.type = 'button';
             thumb.tabIndex = -1; // 键盘用 ← → 翻；胶卷条给鼠标点
@@ -1383,19 +1360,19 @@
     function fitDetailTitle() {
         if (!detailTitle) return;
         if (detailTitle.classList.contains('is-long')) {
-            TS.unfit(detailTitle);
+            TS?.unfit(detailTitle);
             return;
         }
         const chars = Array.from(detailTitle.textContent.replace(/\s/g, '')).length;
         const mobile = isMobileLayout();
-        TS.fit(detailTitle, { max: mobile ? 28 : 34, min: mobile ? 20 : 22, maxLines: chars <= 10 ? 1 : 2 });
+        TS?.fit(detailTitle, { max: mobile ? 28 : 34, min: mobile ? 20 : 22, maxLines: chars <= 10 ? 1 : 2 });
     }
 
     // 手机上第一次看画时提示一次可以左右滑
     const SWIPE_HINT_KEY = 'love-minnie-swipe-hint-v1';
     let swipeHintShown = false;
     function maybeShowSwipeHint() {
-        if (swipeHintShown || !isMobileLayout()) return;
+        if (preview || swipeHintShown || !isMobileLayout()) return;
         swipeHintShown = true;
         let seen = false;
         try {
@@ -1492,21 +1469,16 @@
             unit(`星期${WEEKDAYS_ZH[d.getDay()]}`);
         $('detail-sub').innerHTML =
             unit(`在一起的第 <span class="num">${getDayNumber(d)}</span> 天`) + SEP +
-            unit(`第 <span class="num">${getChronoNo(item)}</span> 封画信`);
+            unit(`第 <span class="num">${item.index + 1}</span> 封画信`);
 
         const parts = letterParts(item);
-        detailTitle.innerHTML = TS.html(parts.title || '这是一个特别的日子');
+        detailTitle.innerHTML = typeset(parts.title || '这是一个特别的日子');
         detailTitle.classList.toggle('is-long', parts.isLong);
-        detailLetter.innerHTML = parts.rest ? TS.html(parts.rest) : '';
+        detailLetter.innerHTML = parts.rest ? typeset(parts.rest) : '';
         detailDialog?.classList.toggle('is-long-letter', parts.isLong || !!parts.rest);
         $('detail-sign').innerHTML = signHtml(parts);
-        $('detail-postmark').innerHTML = postmarkSvg(d, getChronoNo(item), getDayNumber(d));
+        $('detail-postmark').innerHTML = postmarkSvg(d, item.index + 1, getDayNumber(d));
         maybeStamp($('detail-seal'), item.date);
-
-        const description = item.description ? item.description.trim() : '';
-        detailDescription.innerHTML = description && description !== (item.loveLetter || '').trim()
-            ? TS.html(description)
-            : '';
 
         detailModal.querySelector('.detail-body').scrollTop = 0;
         updatePager(item);
@@ -1528,35 +1500,16 @@
             centerTimeline(wasOpen);
         }
         maybeShowSwipeHint();
-
-        // Edit 是管理功能，只在 URL 带 ?admin=1 时显示，避免打扰观众视角
-        let editBtn = $('detail-edit');
-        if (params.has('admin')) {
-            if (!editBtn) {
-                editBtn = document.createElement('button');
-                editBtn.id = 'detail-edit';
-                editBtn.type = 'button';
-                editBtn.className = 'detail-action-btn';
-                editBtn.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-edit"></use></svg>';
-                editBtn.setAttribute('aria-label', 'Review & Edit');
-                detailModal.querySelector('.detail-header')?.appendChild(editBtn);
-            }
-            editBtn.onclick = () => {
-                window.location.href = `admin.html?date=${item.date}`;
-            };
-        } else if (editBtn) {
-            editBtn.remove();
-        }
     }
 
     // 前一封 / 后一封的日期标在看画的展签上方（桌面）
     const pagerPrev = $('detail-prev');
     const pagerNext = $('detail-next');
     function updatePager(item) {
-        const index = (chronoIndex.get(item.date) || 0) - 1;
+        const { index } = item;
         // 和长廊、画历一样写成两位数的 MM.DD，各处的日期对得齐
         const label = (iso) => (iso ? `${iso.slice(5, 7)}.${iso.slice(8, 10)}` : '');
-        [[pagerPrev, sortedDates[index - 1], '前一封'], [pagerNext, sortedDates[index + 1], '后一封']].forEach(([btn, iso, word]) => {
+        [[pagerPrev, galleryData[index - 1]?.date, '前一封'], [pagerNext, galleryData[index + 1]?.date, '后一封']].forEach(([btn, iso, word]) => {
             if (!btn) return;
             btn.disabled = !iso;
             btn.querySelector('.num').textContent = label(iso);
@@ -1680,8 +1633,7 @@
 
     function navigateLetter(offset) {
         const current = pendingDate || detailImage.dataset.date;
-        const target = sortedDates[(chronoIndex.get(current) || 0) - 1 + offset];
-        if (target) swapLetter(dataByDate[target], offset);
+        swapLetter(galleryData[dataByDate[current].index + offset], offset);
     }
 
     // 手指移动时只动当前画面。竖向滚动和双指缩放由浏览器处理。
@@ -1698,7 +1650,7 @@
         if (e.button !== 0 || e.pointerType === 'mouse' || e.target.closest('button,a')) return;
         const transform = getComputedStyle(detailMediaEl).transform;
         const startOffset = transform === 'none' ? 0 : new DOMMatrix(transform).m41;
-        const index = (chronoIndex.get(pendingDate || detailImage.dataset.date) || 0) - 1;
+        const { index } = dataByDate[pendingDate || detailImage.dataset.date];
         swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, index, step: innerWidth, startOffset, horizontal: false };
     });
     detailModal.addEventListener('pointermove', e => {
@@ -1714,7 +1666,7 @@
         }
         if (reduceMotion()) return;
         const direction = dx > 0 ? -1 : 1;
-        const adjacent = dataByDate[sortedDates[swipe.index + direction]];
+        const adjacent = galleryData[swipe.index + direction];
         const moved = clamp(swipe.startOffset + dx * (adjacent ? 1 : .18), -swipe.step, swipe.step);
         detailMediaEl.style.transform = `translateX(${moved}px)`;
         neighbour.hidden = !adjacent;
@@ -1732,7 +1684,7 @@
         if (swipe?.id !== e.pointerId) return;
         const dx = e.clientX - swipe.x;
         const direction = dx > 0 ? -1 : 1;
-        const target = dataByDate[sortedDates[swipe.index + direction]];
+        const target = galleryData[swipe.index + direction];
         if (!target || !swipe.horizontal || Math.abs(dx) < Math.min(56, innerWidth * .12)) {
             resetDrag();
             return;
@@ -1853,16 +1805,19 @@
                 clearTimeout(loading);
                 notice.hidden = true;
                 const todayStr = formatDateISO(getToday());
-                galleryData = data
-                    .filter((item) => item && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && item.filename && item.date <= todayStr)
-                    .map((item) => ({ ...item, dateObj: parseISO(item.date) }))
-                    .sort((a, b) => (a.date < b.date ? 1 : -1));
-                dataByDate = {};
-                galleryData.forEach((item) => {
-                    dataByDate[item.date] = item;
+                if (!Array.isArray(data)) throw new Error('Invalid catalog');
+                dataByDate = Object.create(null);
+                for (const item of data) {
+                    if (item?.filename && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && item.date <= todayStr) {
+                        dataByDate[item.date] = item;
+                    }
+                }
+                galleryData = Object.keys(dataByDate).sort().map((date, index) => {
+                    const item = dataByDate[date];
+                    item.index = index;
+                    item.dateObj = parseISO(date);
+                    return item;
                 });
-                sortedDates = Object.keys(dataByDate).sort();
-                chronoIndex = new Map(sortedDates.map((iso, i) => [iso, i + 1]));
                 dataReady = true;
 
                 const hero = renderTodayHero();
@@ -1900,13 +1855,13 @@
                 img.addEventListener('error', resolve, { once: true });
             });
         window.__LM = {
-            dates: () => galleryData.map((d) => d.date),
+            dates: () => galleryData.map((d) => d.date).reverse(),
             async hero(dateStr) {
                 const item = dataByDate[dateStr];
                 if (!item) return false;
                 closeDetail();
                 if (currentView !== 'today') setView('today', { scroll: false });
-                renderTodayHero({ item, isToday: true });
+                renderTodayHero(item, true);
                 await imageReady($('today-hero-img'));
                 layoutHero();
                 return true;

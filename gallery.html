@@ -20,12 +20,13 @@
     <link rel="preload" href="fonts/memorial/bodoni-moda-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="fonts/wenkai/lxgwwenkaiscreen.css">
     <link rel="stylesheet" href="css/motion.css?v=1">
-    <link rel="stylesheet" href="css/style.css?v=12.7">
-    <link rel="stylesheet" href="css/day-6000.css?v=12.2">
+    <link rel="stylesheet" href="css/style.css?v=12.8">
+    <link rel="stylesheet" href="css/day-6000.css?v=12.3">
     <!-- 画廊直接读取正式目录；从首页拆信时沿用刚读到的目录完成转场首帧。 -->
     <link id="gallery-catalog" rel="alternate" type="application/json" href="data.json">
+    <script src="js/typeset.js?v=1.2" defer></script>
     <script src="js/motion.js?v=1" defer></script>
-    <script src="js/script.js?v=13.8" defer blocking="render"></script>
+    <script src="js/script.js?v=13.9" defer blocking="render"></script>
 </head>
 
 <body class="gallery-page" data-view="today">
@@ -41,7 +42,6 @@
         <symbol id="i-sparkle" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 3.6 13.7 9 19 10.7l-5.3 1.7L12 17.8l-1.7-5.4L5 10.7 10.3 9z" /></symbol>
         <symbol id="i-heart" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 20.4 10.8 19.3C6.2 15.2 3.4 12.6 3.4 9.4 3.4 6.8 5.4 4.9 8 4.9c1.5 0 2.9.7 4 1.9 1.1-1.2 2.5-1.9 4-1.9 2.6 0 4.6 1.9 4.6 4.5 0 3.2-2.8 5.8-7.4 9.9z" /></symbol>
         <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></symbol>
-        <symbol id="i-edit" viewBox="0 0 24 24"><path d="M5 19l1-4.2 9.6-9.6a2 2 0 0 1 2.8 0l.4.4a2 2 0 0 1 0 2.8L9.2 18z" /></symbol>
         <symbol id="i-expand" viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" /></symbol>
         <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h13M13 6.5 18.5 12 13 17.5" /></symbol>
         <!-- 季节的花：海棠四瓣、荷叶、桂花簇、梅花五瓣 -->
@@ -272,7 +272,6 @@
                             <span class="lm-seal" id="detail-seal" role="img" aria-label="落款：浩">浩</span>
                         </div>
                     </div>
-                    <div id="detail-description" class="detail-description"></div>
                 </div>
             </aside>
         </div>
@@ -282,11 +281,9 @@
     <div class="lm-toast" id="lm-toast" role="status" aria-live="polite"></div>
 
     <!-- ===================== SCRIPTS ===================== -->
-    <script src="js/typeset.js?v=1.1"></script>
-    <script src="js/day-6000.js?v=12.2"></script>
+    <script src="js/day-6000.js?v=12.3" defer></script>
     <!-- Anniversary Effects Engine -->
-    <script src="js/love-17.js?v=5"></script>
-    <script src="js/anniversary-effects.js?v=11.9"></script>
+    <script src="js/anniversary-effects.js?v=12.0" defer></script>
 </body>
 
 </html>

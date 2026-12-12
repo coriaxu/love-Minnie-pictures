@@ -14,8 +14,6 @@
     'use strict';
 
     const START = new Date(2009, 11, 10);        // 在一起的第 1 天
-    const FIRST_LETTER = new Date(2025, 11, 24); // 第 1 封画信
-    const ARCHIVE_FROM = new Date(2026, 4, 15);  // 6000 天纪念页存档入口
     const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
     const WEEKDAYS = '日一二三四五六';
     const RING_DAYS = 30;
@@ -55,7 +53,10 @@
     };
 
     const dayNumber = Math.max(1, daysBetween(START, today) + 1);
-    const letterCount = Math.max(0, daysBetween(FIRST_LETTER, today) + 1);
+    const todayISO = isoOf(today);
+    const previewStars = params.has('love17') || params.get('anniversary') === 'love-anniversary';
+    const anniversary = todayISO.endsWith('-12-10') && !params.has('anniversary');
+    const showStars = (previewStars || anniversary) && !params.has('d6k') && today.getFullYear() > START.getFullYear();
 
     // 预览日期要带到画廊（放在 # 之前）
     const withPreview = (href) => {
@@ -123,8 +124,10 @@
 
     // 星盘外环的刻字
     const dotted = (d) => `${d.getFullYear()} · ${pad(d.getMonth() + 1)} · ${pad(d.getDate())}`;
-    document.getElementById('home-orbit-text').textContent =
-        `${dotted(START)} — ${dayNumber} DAYS — EVERY DAY IS A STAR — ${dotted(today)} — LOVE MINNIE — EVERY DAY IS A STAR —`;
+    const years = today.getFullYear() - START.getFullYear();
+    document.getElementById('home-orbit-text').textContent = showStars
+        ? `${dotted(START)} — ${years} YEARS — ${dayNumber} DAYS — EVERY DAY IS A STAR — ${dotted(today)} — LOVE MINNIE —`
+        : `${dotted(START)} — ${dayNumber} DAYS — EVERY DAY IS A STAR — ${dotted(today)} — LOVE MINNIE — EVERY DAY IS A STAR —`;
 
     // ------------------------------------------------------------
     // 数据：哪些天有画信，以目录为准
@@ -139,11 +142,14 @@
             if (!Array.isArray(list)) throw new Error('Invalid catalog');
             byDate = {};
             list.forEach((item) => {
-                if (item && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && item.filename) byDate[item.date] = item;
+                if (item?.filename && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && item.date <= todayISO) {
+                    byDate[item.date] = item;
+                }
             });
             letterDates = Object.keys(byDate).sort();
             catalogReadAt = Date.now();
             catalogState = 'ready';
+            markLetterStars();
         })
         .catch(() => {
             byDate = null;
@@ -151,10 +157,6 @@
         });
 
     const entryFor = (d) => byDate?.[isoOf(d)] || null;
-    const letterNo = (d) => {
-        const day = isoOf(d);
-        return letterDates.filter(key => key <= day).length;
-    };
 
     // ------------------------------------------------------------
     // 月相：按月龄估算，够画一个小月亮和取名字
@@ -286,16 +288,25 @@
     // ------------------------------------------------------------
     // 文字与链接：跟着选中的那一天走
     // ------------------------------------------------------------
-    const esc = window.Typeset ? window.Typeset.escapeHtml : (s) => s;
     const unit = (html) => `<span class="ts-u">${html}</span>`;
     const sep = '<span class="ts-sep"> · </span><wbr>';
 
-    const STATUS = {
-        arrived: { line: '今天的画信到了。', cta: '拆开今天的画信' },
-        waiting: { line: '今天这封还在路上。' }
-    };
+    let anniversaryGreeting = '';
 
-    let currentHref = withPreview('gallery.html');
+    // 周年问候只出现在当天，不能盖住目录加载失败的提示。
+    function renderStatus(entry, isToday) {
+        if (catalogState === 'error') {
+            status.textContent = '画信目录暂时没打开。';
+            retry.textContent = '重新加载目录';
+            retry.hidden = false;
+        } else if (catalogState === 'loading') {
+            status.textContent = '正在翻开画信。';
+        } else if (isToday) {
+            status.textContent = anniversaryGreeting || (entry ? '今天的画信到了。' : '今天这封还在路上。');
+        } else {
+            status.textContent = entry ? '这是那天的画信。' : '那天没有画信。';
+        }
+    }
 
     // 天数一位一格：第一次打开时从下面逐位升上来；转月轮时只有变了的那几位滚一下，
     // 往回转从上面落下、往前转从下面升起。读屏读的是整数，不是一个个数字
@@ -324,54 +335,33 @@
         const n = Math.max(1, daysBetween(START, d) + 1);
         const isToday = offset === 0;
         const entry = entryFor(d);
-        const kind = entry ? 'arrived' : 'waiting';
         if (ringChanged !== false) refreshRing();
         showArt(entry ? `images/${entry.filename}` : null);
-        if (catalogState === 'error') {
-            status.textContent = '画信目录暂时没打开。';
-            retry.textContent = '重新加载目录';
-            retry.hidden = false;
-        } else if (catalogState === 'loading') {
-            status.textContent = '正在翻开画信。';
-        } else {
-            status.textContent = isToday ? STATUS[kind].line : (entry ? '这是那天的画信。' : '那天没有画信。');
-        }
+        renderStatus(entry, isToday);
         meta.innerHTML = [
-            unit(esc(md)),
-            unit(esc(`星期${WEEKDAYS[d.getDay()]}`))
+            unit(md),
+            unit(`星期${WEEKDAYS[d.getDay()]}`)
         ].join(sep) + `<span class="home-meta-days">${sep}${unit(`在一起的第 <span class="num">${n}</span> 天`)}</span>`;
 
         // 时间（桌面左栏）
         setDayNum(n);
-        const no = letterNo(d);
-        letterLine.hidden = !entry || no < 1;
-        letterNumEl.textContent = String(no);
+        letterLine.hidden = !entry;
+        letterNumEl.textContent = entry ? letterDates.indexOf(entry.date) + 1 : '';
         const age = moonAge(d);
         paintMoonPhase(moonPhaseEl, age, 12);
         moonNameEl.textContent = `${isToday ? '今晚' : '那晚'} · ${moonName(age)}`;
 
-        // 去哪儿
-        if (catalogState !== 'ready') {
-            currentHref = withPreview('gallery.html');
-            ctaLabel.textContent = '去画廊看看';
-            moon.setAttribute('aria-label', '去画廊看看');
-        } else if (isToday) {
-            currentHref = withPreview('gallery.html');
-            const last = letterDates[no - 1];
-            const fallback = !last ? '去画廊看看' : last === isoOf(addDays(d, -1)) ? '先看看昨天的' : '先读最近一封';
-            ctaLabel.textContent = entry ? STATUS.arrived.cta : fallback;
-            moon.setAttribute('aria-label', ctaLabel.textContent);
-        } else if (entry) {
-            currentHref = withPreview(`gallery.html?day=${isoOf(d)}`);
-            ctaLabel.textContent = '拆开这一封';
-            moon.setAttribute('aria-label', `拆开${md}的画信`);
-        } else {
-            currentHref = withPreview('gallery.html');
-            ctaLabel.textContent = '去画廊看看';
-            moon.setAttribute('aria-label', '去画廊看看');
+        // 只有月轮上选中的旧信才需要直达详情。其余情况交给画廊显示最新一封。
+        const past = !isToday && entry;
+        let label = '去画廊看看';
+        if (past) label = '拆开这一封';
+        else if (entry) label = '拆开今天的画信';
+        else if (isToday && letterDates.length) {
+            label = letterDates.at(-1) === isoOf(addDays(d, -1)) ? '先看看昨天的' : '先读最近一封';
         }
-        moon.href = currentHref;
-        cta.href = currentHref;
+        ctaLabel.textContent = label;
+        moon.setAttribute('aria-label', past ? `拆开${md}的画信` : label);
+        moon.href = cta.href = withPreview(past ? `gallery.html?day=${entry.date}` : 'gallery.html');
 
         // 转盘按钮
         body.classList.toggle('is-away', !isToday);
@@ -472,24 +462,33 @@
         };
     };
 
-    // 每颗点对应的日期特征只和"今天"有关，与屏幕尺寸无关，预先算好
-    const dayKinds = (() => {
-        const kinds = new Uint8Array(dayNumber); // 0 普通 1 有画信 2 恋爱纪念日 3 生日
-        const cursor = new Date(today);
-        for (let k = 0; k < dayNumber; k++) {
-            const m = cursor.getMonth();
-            const d = cursor.getDate();
-            if (m === 11 && d === 10) kinds[k] = 2;
-            else if (m === 8 && d === 22) kinds[k] = 3;
-            else if (k < letterCount) kinds[k] = 1;
-            cursor.setDate(cursor.getDate() - 1);
+    // 只标出每年的生日和纪念日。星座连线直接使用星盘上的这些点。
+    const birthdays = new Set();
+    const anniversaries = new Map();
+    for (let year = START.getFullYear(); year <= today.getFullYear(); year++) {
+        birthdays.add(daysBetween(new Date(year, 8, 22), today));
+        const k = daysBetween(new Date(year, 11, 10), today);
+        if (k > 0) anniversaries.set(k, year);
+    }
+
+    // 有画信的星以目录为准，断更那天保持普通星色。目录迟到时补画已亮起的部分。
+    function markLetterStars() {
+        const midnight = utcDay(today);
+        const span = letterDates.length ? (midnight - Date.parse(letterDates[0])) / 86400000 + 1 : 1;
+        for (const date of letterDates) {
+            const k = (midnight - Date.parse(date)) / 86400000;
+            if (!dots[k] || anniversaries.has(k) || birthdays.has(k)) continue;
+            dots[k].color = `rgba(243, 176, 192, ${(0.5 + 0.35 * (1 - k / span)).toFixed(3)})`;
+            dots[k].size = base * (1.05 + dots[k].jitter * 0.3);
         }
-        return kinds;
-    })();
+        if (nextDot < span) drawDisc();
+    }
 
     const dpr = () => Math.min(window.devicePixelRatio || 1, 2.5);
     let dots = [];
-    let animating = false;
+    let base = 0;
+    let nextDot = 0;
+    let onDiscResize;
 
     // 星盘坐标以星盘自身为参照，版面怎么挪都不会和月洞窗错位。
     // 今天（k = 0）不在花盘里，它是月轮正上方那颗。
@@ -507,7 +506,7 @@
         moon.style.setProperty('--moon-blur', `${Math.max(2, Math.round(size / 120))}px`);
 
         const spacing = Math.sqrt((Math.PI * (outer * outer - inner * inner)) / dayNumber);
-        const base = Math.max(0.42, spacing * 0.27);
+        base = Math.max(0.42, spacing * 0.27);
         const rand = mulberry32(20091210);
 
         dots = new Array(dayNumber);
@@ -516,23 +515,19 @@
             const radius = Math.sqrt(inner * inner + (outer * outer - inner * inner) * t);
             const angle = k * GOLDEN_ANGLE - Math.PI / 2;
             const jitter = rand();
-            const kind = dayKinds[k];
             let dotSize = base * (0.8 + jitter * 0.45);
             let color;
-            if (kind === 2) {
+            if (anniversaries.has(k)) {
                 dotSize = base * 1.55;
                 color = 'rgba(240, 207, 138, 0.82)';
-            } else if (kind === 3) {
+            } else if (birthdays.has(k)) {
                 dotSize = base * 1.45;
                 color = 'rgba(245, 179, 195, 0.78)';
-            } else if (kind === 1) {
-                dotSize = base * (1.05 + jitter * 0.3);
-                color = `rgba(243, 176, 192, ${(0.5 + 0.35 * (1 - k / Math.max(1, letterCount))).toFixed(3)})`;
             } else {
                 const alpha = 0.14 + 0.36 * Math.pow(1 - t, 0.85) + (jitter - 0.5) * 0.08;
                 color = `rgba(244, 230, 200, ${Math.max(0.06, alpha).toFixed(3)})`;
             }
-            dots[k] = { x: c + Math.cos(angle) * radius, y: c + Math.sin(angle) * radius, size: dotSize, color };
+            dots[k] = { x: c + Math.cos(angle) * radius, y: c + Math.sin(angle) * radius, size: dotSize, color, jitter };
         }
     }
 
@@ -576,31 +571,22 @@
 
     function drawDisc() {
         discCtx.clearRect(0, 0, discCanvas.width, discCanvas.height);
-        drawRange(dots.length - 1, 1);
+        drawRange(dots.length - 1, nextDot + 1);
     }
 
     // 星点从最早那一天汇向今天。月轮从第一帧就能转动。
     function animateDisc() {
-        animating = true;
+        nextDot = dots.length - 1;
         discCtx.clearRect(0, 0, discCanvas.width, discCanvas.height);
         const duration = 360;
         const start = performance.now();
-        let next = dots.length - 1;
         const step = (now) => {
-            if (!animating) return;
-            const p = Math.min(1, (now - start) / duration);
-            const eased = 1 - Math.pow(1 - p, 2.2);
-            const target = Math.max(1, Math.round((dots.length - 1) * (1 - eased)));
-            if (target <= next) {
-                drawRange(next, target);
-                next = target - 1;
-            }
-            if (p < 1) {
-                requestAnimationFrame(step);
-                return;
-            }
-            if (next >= 1) drawRange(next, 1);
-            animating = false;
+            if (!nextDot) return;
+            const p = Math.min(1, Math.max(0, now - start) / duration);
+            const target = Math.max(1, Math.round((dots.length - 1) * Math.pow(1 - p, 2.2)));
+            drawRange(nextDot, target);
+            nextDot = target - 1;
+            if (nextDot) requestAnimationFrame(step);
         };
         requestAnimationFrame(step);
     }
@@ -611,9 +597,10 @@
         drawSky();
         if (disc.clientWidth !== lastSize) {
             lastSize = disc.clientWidth;
-            animating = false;
+            nextDot = 0;
             layoutDisc();
-            drawDisc();
+            markLetterStars();
+            onDiscResize?.();
         }
     };
     let resizeTimer = null;
@@ -635,7 +622,7 @@
     function openLetter(event) {
         if (event && (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.button === 1)) return;
         if (event) event.preventDefault();
-        const to = new URL(currentHref, location.href).href;
+        const to = moon.href;
         if (byDate && Date.now() - catalogReadAt < 30000) {
             try {
                 sessionStorage.setItem('lm-catalog-transfer', JSON.stringify({
@@ -663,7 +650,7 @@
         body.classList.add('is-holding');
         const tick = (now) => {
             if (!hold) return;
-            const p = Math.min(1, (now - hold.start) / HOLD_MS);
+            const p = Math.min(1, Math.max(0, now - hold.start) / HOLD_MS);
             setHold(p);
             if (p >= 1) {
                 hold = null;
@@ -712,25 +699,32 @@
     preference.addEventListener('change', () => {
         body.classList.toggle('is-reduced', preference.matches);
         resetGesture();
-        if (preference.matches && animating) {
-            animating = false;
+        if (preference.matches && nextDot) {
+            nextDot = 0;
             drawDisc();
         }
     });
 
-    // ------------------------------------------------------------
-    // 6000 天纪念页存档入口（2026-05-15 起常驻；?d6k 预览时也显示）
-    // ------------------------------------------------------------
-    if (utcDay(new Date()) >= utcDay(ARCHIVE_FROM) || params.has('d6k')) {
-        document.querySelectorAll('.js-d6k').forEach((btn) => {
-            btn.hidden = false;
-            btn.addEventListener('click', () => {
-                if (window.Day6000 && typeof window.Day6000.start === 'function') {
-                    window.Day6000.start({ id: 'day-6000', name: '6000 天纪念日', type: 'C', effect: 'day-6000' });
-                    return;
-                }
-                window.location.href = 'index.html?d6k=1';
-            });
+    // 只在周年当天或明确预览时加载连线。画廊不需要星盘脚本。
+    if (showStars) {
+        const stars = [...anniversaries].filter(([, year]) => year < today.getFullYear());
+        const geometry = () => ({
+            size: lastSize, base, ratio: dpr(),
+            points: [...stars.map(([k, year]) => ({ ...dots[k], year })), { x: lastSize / 2, y: lastSize * (0.5 - RING_RADIUS / 100) }]
         });
+        import('./love-17.js?v=6').then(({ startConstellation }) => {
+            onDiscResize = startConstellation({
+                disc, years, iso: todayISO, geometry, preview: previewStars || params.has('date'),
+                greet(line) {
+                    anniversaryGreeting = line;
+                    if (offset !== 0 || catalogState !== 'ready') return;
+                    if (!preference.matches) status.classList.add('is-pending');
+                    setTimeout(() => {
+                        status.classList.remove('is-pending');
+                        if (offset === 0) renderStatus(entryFor(today), true);
+                    }, preference.matches ? 0 : 200);
+                }
+            });
+        }).catch(error => console.warn('星座连线暂时无法加载', error));
     }
 })();

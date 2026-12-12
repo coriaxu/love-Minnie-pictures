@@ -1,10 +1,8 @@
 /**
  * Day 6000 · 6000 天纪念日叙事引擎
  *
- * 仅在 2026-05-14 当天由 anniversary-effects.js 触发。
+ * 从首页存档或预览链接打开，画卷截止到 2026-05-14。
  * 三阶段叙事：星空认出 → 主页变形 + 信封 → 信封展开（情书 + 画卷收束）。
- *
- * @see docs/ANNIVERSARY_EFFECTS.md → 「🌌 5月14日 —— 6000 天纪念日」
  */
 
 (function () {
@@ -15,7 +13,7 @@
     // ============================================================
 
     // 情书正文：每个元素是一行；空字符串表示空行；以 ">>" 开头视为落款
-    // 修改时直接改本数组即可（也可同步 docs/ANNIVERSARY_EFFECTS.md）
+    // 修改时直接改本数组即可
     const LETTER_LINES = [
         '熊老婆，',
         '',
@@ -124,31 +122,13 @@
     // 本次会话内信封是否已打开过（避免重复触发动效）
     let envelopeOpened = false;
 
-    const forcePreviewDayCounter = () => {
-        if (!new URLSearchParams(window.location.search).has('d6k')) return;
-        const counter = document.getElementById('day-counter');
-        const unwrap = document.getElementById('unwrap-btn');
-        if (counter) counter.textContent = '6000';
-        if (unwrap) unwrap.textContent = 'Unwrap Day 6000';
-    };
-
-    forcePreviewDayCounter();
-
     // 状态收纳
     const state = {
-        anniversary: null,
         run: 0,
         returnFocus: null,
         audioEl: null,
         autoOpenTimer: null,
         cleanupFns: [],
-    };
-
-    // 主页原始内容缓存（用于 cleanup 还原）
-    const heroOriginal = {
-        hero: null,
-        counter: null,
-        btn: null,
     };
 
     // ============================================================
@@ -360,8 +340,10 @@
             };
             onCleanup(finish);
             skip.addEventListener('click', finish, { once: true });
-            const start = performance.now();
+            // 第一帧的时间戳可能早于点击时刻。从这帧起算，避免星星序号变成负数。
+            let start;
             const draw = now => {
+                start ??= now;
                 const progress = prefersReducedMotion() ? 1 : Math.min(1, (now - start) / 900);
                 const next = Math.floor(stars.length * (1 - (1 - progress) ** 2));
                 renderStarfield(ctx, stars, count, next);
@@ -378,19 +360,7 @@
         });
     };
 
-    // ============================================================
-    // 主页变形：用 body class 触发 CSS 隐藏所有原主页元素
-    // 不再修改 hero/counter/btn 文字（被 overlay 完全盖住）
-    // ============================================================
-    const transformHeroSilently = () => {
-        document.body.classList.add('is-day-6000');
-    };
-
-    const restoreHero = () => {
-        document.body.classList.remove('is-day-6000');
-        document.querySelector('#d6k-stage2-overlay')?.remove();
-    };
-
+    // 两幕共用同一份历史目录。
     let archiveRequest;
     function anniversaryArtworks() {
         if (!archiveRequest) {
@@ -413,25 +383,25 @@
         img.src = `images/thumbs/${item.filename}`;
     }
 
-    const loadMemoryRibbon = async (track) => {
+    async function loadFrames(track, kind) {
         try {
             const data = await anniversaryArtworks();
-            const frames = data.slice(0, 12);
-
-            const fragment = document.createDocumentFragment();
+            // 目录从新到旧。第二幕陈列最近 12 封，第三幕将最近 24 封从早到晚铺开。
+            const ribbon = kind === 'memory';
+            const frames = ribbon ? data.slice(0, 12) : data.slice(0, 24).reverse();
             for (const item of frames) {
-                const frame = document.createElement('figure');
-                frame.className = 'd6k-memory-frame';
+                const frame = document.createElement(ribbon ? 'figure' : 'div');
+                frame.className = `d6k-${kind}-frame`;
                 const img = document.createElement('img');
                 setFrameImage(img, item);
                 frame.appendChild(img);
-                fragment.appendChild(frame);
+                track.appendChild(frame);
             }
-            track.appendChild(fragment);
-        } catch (e) {
+        } catch (error) {
             track.hidden = true;
+            console.warn('Day6000: 画卷加载失败', error);
         }
-    };
+    }
 
     // ============================================================
     // 构建 Stage 2 Overlay · 夕阳玫瑰金主页
@@ -491,6 +461,7 @@
                 <a href="gallery.html" class="d6k-nav-link">GALLERY</a>
                 <span class="d6k-nav-icon">♥</span>
             </nav>
+            <section class="d6k-memory-ribbon" aria-label="最近的每日爱意图片"></section>
             <span class="d6k-deco-star s1">✦</span>
             <span class="d6k-deco-star s2">✧</span>
             <span class="d6k-deco-star s3">✦</span>
@@ -498,18 +469,7 @@
             <span class="d6k-deco-star s5">✦</span>
             <span class="d6k-deco-star s6">✧</span>
         `;
-        // ribbon 注入到 .d6k-center 内、.d6k-nav 之后（同一 flex 流，避免跟 nav 重叠）
-        const ribbon = document.createElement('section');
-        ribbon.className = 'd6k-memory-ribbon';
-        ribbon.setAttribute('aria-label', '最近的每日爱意图片');
-        const navEl = center.querySelector('.d6k-nav');
-        if (navEl) {
-            navEl.insertAdjacentElement('afterend', ribbon);
-        } else {
-            center.appendChild(ribbon);
-        }
-        loadMemoryRibbon(ribbon);
-
+        loadFrames(center.querySelector('.d6k-memory-ribbon'), 'memory');
         overlay.appendChild(center);
 
         // 底部：左下三行文案 + 右下箭头
@@ -532,10 +492,6 @@
         const openLetter = () => {
             if (envelopeOpened) return;
             envelopeOpened = true;
-            if (state.autoOpenTimer) {
-                clearTimeout(state.autoOpenTimer);
-                state.autoOpenTimer = null;
-            }
             runStage3_LetterOpen();
         };
         letterBtn.addEventListener('click', openLetter);
@@ -549,31 +505,21 @@
     // 静默激活主页 is-day-6000 + 构建 overlay → stage 容器淡出
     // ============================================================
     const runTransition_StageOut = async () => {
-        // 1. 激活 day-6000 模式（CSS 隐藏所有原主页元素）
-        transformHeroSilently();
-
-        // 2. 构建 stage2 overlay（隐藏在 stage 容器后面）
-        buildStage2Overlay();
-
-        // 3. 主页内容恢复显示（移除 stage1-only 限制）
+        runStage2_HeroAndEnvelope();
         document.body.classList.remove('d6k-stage1-only');
-
-        // 4. Stage 1 容器淡出，露出 overlay
         const stage = document.getElementById('d6k-stage');
         if (stage) {
             stage.classList.add('is-fading-out');
         }
 
-        // 5. 等淡出完成
         await Promise.allSettled((stage?.getAnimations() || []).map(a => a.finished));
 
         if (stage) stage.remove();
     };
 
-    // 仅 stage2 状态（跳过 stage1 用，testStage(2) 调用）
+    // 正常播放和直接预览共用同一个信封入口。
     const runStage2_HeroAndEnvelope = () => {
-        document.body.classList.add('d6k-active');
-        transformHeroSilently();
+        document.body.classList.add('d6k-active', 'is-day-6000');
         buildStage2Overlay();
     };
 
@@ -655,7 +601,7 @@
         overlay.classList.add('is-open');
         closeBtn.focus({ preventScroll: true });
 
-        // 渲染历史星图（先用占位伪随机分布，A3 阶段替换）
+        // 渲染历史星图
         renderHistoricalSky(skyCanvas);
         let skyFrame = 0;
         const onResize = () => {
@@ -676,7 +622,7 @@
 
         // 整封信立即可读，画卷在缩略图目录返回后接上。
         const track = filmstrip.querySelector('#d6k-filmstrip-track');
-        loadAndRenderFilmstrip(track).then(() => {
+        loadFrames(track, 'filmstrip').then(() => {
             filmstrip.hidden = !track.childElementCount;
             filmstrip.classList.add('is-visible');
         });
@@ -842,29 +788,6 @@
         );
     };
 
-    const loadAndRenderFilmstrip = async (track) => {
-        try {
-            const data = await anniversaryArtworks();
-
-            // data.json 是按日期降序的数组：[{ id, date, filename, ... }, ...]
-            // 取最近的 24 张作为画卷
-            const frames = data.slice(0, 24).reverse();
-
-            const fragment = document.createDocumentFragment();
-            for (const item of frames) {
-                const frame = document.createElement('div');
-                frame.className = 'd6k-filmstrip-frame';
-                const img = document.createElement('img');
-                setFrameImage(img, item);
-                frame.appendChild(img);
-                fragment.appendChild(frame);
-            }
-            track.appendChild(fragment);
-        } catch (e) {
-            console.warn('Day6000: 画卷加载失败', e);
-        }
-    };
-
     // ============================================================
     // 配乐
     // ============================================================
@@ -886,7 +809,7 @@
             const fadeMs = 2400;
             const start = performance.now();
             const fade = (now) => {
-                const p = Math.min(1, (now - start) / fadeMs);
+                const p = Math.min(1, Math.max(0, now - start) / fadeMs);
                 if (state.audioEl !== audio) return;
                 audio.volume = target * p;
                 if (p < 1) requestAnimationFrame(fade);
@@ -905,7 +828,7 @@
         const start = performance.now();
         const startVol = audio.volume;
         const fade = (now) => {
-            const p = Math.min(1, (now - start) / 1200);
+            const p = Math.min(1, Math.max(0, now - start) / 1200);
             audio.volume = startVol * (1 - p);
             if (p < 1) {
                 requestAnimationFrame(fade);
@@ -933,13 +856,12 @@
         return ++state.run;
     }
 
-    const start = async (anniversary) => {
+    const start = async () => {
         if (document.body.dataset.d6kRunning === '1') {
             console.warn('Day6000: 已经在运行中，忽略重复触发');
             return;
         }
         const run = begin();
-        state.anniversary = anniversary;
 
         try {
             await runStage1_Starfield();
@@ -959,8 +881,6 @@
         document.querySelector('#d6k-stage')?.remove();
         document.querySelector('#d6k-stage2-overlay')?.remove();
         document.querySelector('#d6k-letter-overlay')?.remove();
-        // 主页恢复
-        restoreHero();
         // body class 复位
         document.body.classList.remove('d6k-active', 'd6k-stage1-only', 'is-day-6000');
         delete document.body.dataset.d6kRunning;
@@ -1000,9 +920,13 @@
     };
 
     window.Day6000 = { start, cleanup, testStage };
+    document.querySelectorAll('.js-d6k').forEach(button => {
+        button.hidden = false;
+        button.addEventListener('click', start);
+    });
 
     // ============================================================
-    // 开发预览浮条（仅在非生产域名显示，部署前删除）
+    // 开发预览浮条（仅在非生产域名显式开启）
     // ============================================================
     const isDevHost = () => {
         if (new URLSearchParams(window.location.search).get('d6kDev') !== '1') return false;

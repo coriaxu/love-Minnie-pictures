@@ -6,52 +6,18 @@
  * 一年一年连到月轮正上方"今天"那颗。连完金线留在盘上一整天，
  * 轻点任何一颗金星，看它是哪一年、第几周年。
  *
- * - 几何与 js/home.js 的 layoutDisc() 完全一致，改那边要同步这里。
+ * - 星点坐标、日期和问候语由首页提供。
  * - 当天第一次打开：星盘暗下、金星呼吸，月洞窗上一枚"点亮十七年"按钮，她点了才开始连；
  *   连过以后再打开直接显示连好的星座；顶栏"十七年"可重播。
  * - 点一下或按任意键跳到结尾；系统"减少动态效果"时直接显示结尾。
  * - 预览：?date=2026-12-10&love17=1 （每次都播）。
  * - 金线是直线，大多从月洞窗后面穿过；年份标签自动避开金线和别的星。
  */
-(function () {
-    'use strict';
-
-    // 正式开关：true 时每年 12 月 10 日自动出现；false 时只有带 ?love17 才出现
-    const LIVE = true;
-    window.Love17Live = LIVE; // anniversary-effects.js 据此让出 12-10 的旧特效
-
-    const START = new Date(2009, 11, 10);
-    const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
-    const SPIRAL_INNER = 0.292;   // 与 home.js 一致
-    const RING_RADIUS = 0.255;    // 与 home.js 一致（占直径）
+export function startConstellation({ disc, years, iso, preview, geometry, greet }) {
     const STORAGE_KEY = 'love-minnie-17';
     const HAN = '〇一二三四五六七八九';
-
-    const params = new URLSearchParams(window.location.search);
-    const preview = params.has('love17');
-
-    const today = (() => {
-        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(params.get('date') || '');
-        const date = match ? new Date(+match[1], +match[2] - 1, +match[3]) : new Date();
-        date.setHours(0, 0, 0, 0);
-        return date;
-    })();
-    const isAnniversary = today.getMonth() === 11 && today.getDate() === 10;
-    if (!preview && !(LIVE && isAnniversary)) return;
-
-    const disc = document.getElementById('home-disc');
-    const spin = disc && disc.querySelector('.home-spin');
-    const status = document.getElementById('home-status');
-    if (!disc || !spin || !status) return;
-
     const body = document.body;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-    const utcDay = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
-    const daysBetween = (a, b) => Math.round((utcDay(b) - utcDay(a)) / 86400000);
-    const pad = (n) => String(n).padStart(2, '0');
-    const iso = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
-    const dayNumber = Math.max(1, daysBetween(START, today) + 1);
-    const years = today.getFullYear() - 2009;               // 2026 → 17
     const hanNum = (n) => {
         if (n <= 10) return n === 10 ? '十' : HAN[n];
         if (n < 20) return `十${HAN[n - 10]}`;
@@ -60,13 +26,7 @@
     };
     const ordinal = (i) => (i === 0 ? '在一起的第一天' : `${hanNum(i)}周年`);
 
-    // 往年的 12 月 10 日，从 2009 到去年；最后接上"今天"
-    const stars = [];
-    for (let y = 2009; y < today.getFullYear(); y++) {
-        const k = daysBetween(new Date(y, 11, 10), today);
-        if (k >= 1 && k < dayNumber) stars.push({ year: y, k });
-    }
-    const SEGMENTS = stars.length; // 2026：17 颗往年金星 + 今天 = 17 段
+    const SEGMENTS = years; // 每个往年的 12 月 10 日一颗金星，最后连至今天。
 
     // ------------------------------------------------------------
     // 画布：放在星盘点阵之上、月轮与月洞窗之下（线穿过窗时被窗挡住）
@@ -74,7 +34,7 @@
     const canvas = document.createElement('canvas');
     canvas.className = 'l17-canvas';
     canvas.setAttribute('aria-hidden', 'true');
-    spin.after(canvas);
+    disc.querySelector('.home-spin').after(canvas);
     const ctx = canvas.getContext('2d');
 
     let size = 0;
@@ -83,24 +43,15 @@
     let center = 0;
 
     function layout() {
-        size = disc.clientWidth;
-        const ratio = Math.min(window.devicePixelRatio || 1, 2.5);
+        const discLayout = geometry();
+        size = discLayout.size;
+        pts = discLayout.points;
+        base = discLayout.base;
+        center = size / 2;
+        const ratio = discLayout.ratio;
         canvas.width = Math.round(size * ratio);
         canvas.height = Math.round(size * ratio);
         ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-        center = size / 2;
-        const outer = size / 2;
-        const inner = size * SPIRAL_INNER;
-        const spacing = Math.sqrt((Math.PI * (outer * outer - inner * inner)) / dayNumber);
-        base = Math.max(0.42, spacing * 0.27);
-        pts = stars.map(({ k }) => {
-            const t = (k + 0.5) / dayNumber;
-            const radius = Math.sqrt(inner * inner + (outer * outer - inner * inner) * t);
-            const angle = k * GOLDEN_ANGLE - Math.PI / 2;
-            return { x: center + Math.cos(angle) * radius, y: center + Math.sin(angle) * radius, r: radius, a: angle };
-        });
-        const r = size * RING_RADIUS;
-        pts.push({ x: center, y: center - r, r, a: -Math.PI / 2 });
         placeLabels();
     }
 
@@ -109,7 +60,7 @@
     // 不进月洞窗和月轮（会被挡住），不碰外环刻字，不出画布
     // ------------------------------------------------------------
     let labels = [];
-    const labelText = (i) => (i === 0 ? ['2009.12.10', '泉州 · 第一天'] : [String(stars[i].year), null]);
+    const labelText = (i) => (i === 0 ? ['2009.12.10', '泉州 · 第一天'] : [String(pts[i].year), null]);
     const fontMain = () => `${Math.max(10, Math.round(size * 0.024))}px "Bodoni Moda", "LXGW WenKai Screen", serif`;
     const fontSub = () => `${Math.max(9, Math.round(size * 0.024) - 2)}px "LXGW WenKai Screen", serif`;
 
@@ -192,20 +143,10 @@
         ctx.beginPath();
         ctx.moveTo(pts[0].x, pts[0].y);
         const whole = Math.floor(upto);
-        const steps = 1;
-        for (let i = 0; i < Math.min(whole, SEGMENTS); i++) {
-            for (let s = 1; s <= steps; s++) {
-                const p = along(i, s / steps);
-                ctx.lineTo(p.x, p.y);
-            }
-        }
-        const frac = upto - whole;
-        if (whole < SEGMENTS && frac > 0) {
-            const n = Math.max(1, Math.ceil(steps * frac));
-            for (let s = 1; s <= n; s++) {
-                const p = along(whole, (frac * s) / n);
-                ctx.lineTo(p.x, p.y);
-            }
+        for (let i = 1; i <= whole; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        if (upto > whole) {
+            const p = along(whole, upto - whole);
+            ctx.lineTo(p.x, p.y);
         }
         ctx.strokeStyle = gold(alpha);
         ctx.lineWidth = width;
@@ -324,6 +265,7 @@
     }
 
     function play() {
+        if (reduced.matches) return finish(false);
         cancelAnimationFrame(raf);
         closeCard();
         hideStart();
@@ -387,51 +329,19 @@
             settled = true;
             draw(performance.now());
         }, arrived ? 1200 : 0);
-        applyStatus(true);
+        greet(statusLine);
         note.classList.add('is-shown');
-        // 预览（?love17）不记"看过"，免得测试时用的日期到了正式那天被当成已看
+        // 预览不占用正式当天的第一次打开。
         if (!preview) {
             try { localStorage.setItem(STORAGE_KEY, iso); } catch (err) { /* 隐私模式：下次再播一遍也无妨 */ }
         }
-    }
-
-    // ------------------------------------------------------------
-    // 问候语："熊老婆，十七年了。"（转月轮离开今天时，home.js 会换回原文，回来再换上）
-    // ------------------------------------------------------------
-    const DEFAULT_LINES = ['今天的画信到了。', '今天这封还在路上。'];
-    let applying = false;
-    function applyStatus(fade) {
-        if (!body.classList.contains('l17-done') || body.classList.contains('is-away')) return;
-        if (!DEFAULT_LINES.includes(status.textContent.trim())) return;
-        applying = true;
-        if (fade && !reduced.matches) {
-            status.classList.add('is-pending');
-            setTimeout(() => {
-                status.textContent = statusLine;
-                status.classList.remove('is-pending');
-                applying = false;
-            }, 200);
-        } else {
-            status.textContent = statusLine;
-            applying = false;
-        }
-    }
-    new MutationObserver(() => { if (!applying) applyStatus(false); })
-        .observe(status, { childList: true, characterData: true, subtree: true });
-    new MutationObserver(() => applyStatus(false)).observe(body, { attributes: true, attributeFilter: ['class'] });
-
-    // 外环刻字
-    const orbit = document.getElementById('home-orbit-text');
-    if (orbit) {
-        const dotted = (d) => `${d.getFullYear()} · ${pad(d.getMonth() + 1)} · ${pad(d.getDate())}`;
-        orbit.textContent = `${dotted(START)} — ${years} YEARS — ${dayNumber} DAYS — EVERY DAY IS A STAR — ${dotted(today)} — LOVE MINNIE —`;
     }
 
     // 一行小注：告诉她金星能点
     const note = document.createElement('p');
     note.className = 'l17-note';
     note.innerHTML = `<span class="ts-u">${hanNum(SEGMENTS)}颗金星，</span><span class="ts-u">各是一个 12 月 10 日。</span><wbr><span class="ts-u">轻点一颗，</span><span class="ts-u">看看是哪一年。</span>`;
-    (document.getElementById('home-meta') || status).after(note);
+    document.getElementById('home-meta').after(note);
 
     // ------------------------------------------------------------
     // 轻点金星：是哪一年、第几周年
@@ -452,7 +362,7 @@
     function openCard(i) {
         const p = pts[i];
         card.innerHTML =
-            `<span class="l17-card-year num">${stars[i].year}<span class="l17-card-md">.12.10</span></span>` +
+            `<span class="l17-card-year num">${pts[i].year}<span class="l17-card-md">.12.10</span></span>` +
             `<span class="l17-card-ord">${ordinal(i)}</span>`;
         const right = p.x > center;
         const below = p.y < center;
@@ -527,78 +437,50 @@
     startBtn.addEventListener('click', (event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (reduced.matches) finish(false);
-        else play();
+        play();
     });
     disc.appendChild(startBtn);
 
-    // 重播
-    document.querySelectorAll('.home-top-end, .home-foot-nav').forEach((bar) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = bar.classList.contains('home-top-end') ? 'home-archive l17-replay' : 'home-foot-link l17-replay';
-        btn.textContent = `${hanNum(years)}年`;
-        btn.setAttribute('aria-label', `再看一遍${hanNum(years)}年的连线`);
-        btn.addEventListener('click', (event) => {
-            event.stopPropagation();
-            if (reduced.matches) return;
-            play();
-        });
-        bar.appendChild(btn);
-    });
-
-    // ------------------------------------------------------------
-    // 尺寸变化时重排；字体就绪后标签重画
-    // ------------------------------------------------------------
-    let resizeTimer = null;
-    window.addEventListener('resize', () => {
-        clearTimeout(resizeTimer);
-        resizeTimer = setTimeout(() => {
-            if (disc.clientWidth === size) return;
-            closeCard();
-            layout();
-            draw(performance.now());
-        }, 140);
-    });
-
-    document.fonts?.ready.then(() => {
-        if (!size) return;
+    function redraw() {
+        closeCard();
         layout();
         draw(performance.now());
-    });
+    }
 
     function start() {
+        if (document.hidden) return;
+        document.removeEventListener('visibilitychange', start);
         layout();
         let seen = false;
-        try { seen = localStorage.getItem(STORAGE_KEY) === iso; } catch (err) { /* 读不到就当没看过 */ }
-        if (seen && !preview) {
-            finish(false);
-            return;
+        if (!preview) {
+            try { seen = localStorage.getItem(STORAGE_KEY) === iso; } catch { /* 隐私模式下仍能播放。 */ }
         }
-        wait();
-    }
+        if (seen || reduced.matches) finish(false);
+        else wait();
 
-    // 等首页版面就位（home.js 加上 is-ready），再留一口气
-    const begin = () => setTimeout(() => {
-        if (document.hidden) {
-            document.addEventListener('visibilitychange', function once() {
-                if (document.hidden) return;
-                document.removeEventListener('visibilitychange', once);
-                start();
+        // 星盘就绪后再显示重播，避免入场时的点击被初始化打断。
+        document.querySelectorAll('.home-top-end, .home-foot-nav').forEach((bar) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = bar.classList.contains('home-top-end') ? 'home-archive l17-replay' : 'home-foot-link l17-replay';
+            btn.textContent = `${hanNum(years)}年`;
+            btn.setAttribute('aria-label', `再看一遍${hanNum(years)}年的连线`);
+            btn.addEventListener('click', (event) => {
+                event.stopPropagation();
+                play();
             });
-            return;
-        }
-        start();
-    }, 700);
-    if (body.classList.contains('is-ready')) begin();
-    else {
-        const watch = new MutationObserver(() => {
-            if (!body.classList.contains('is-ready')) return;
-            watch.disconnect();
-            begin();
+            bar.appendChild(btn);
         });
-        watch.observe(body, { attributes: true, attributeFilter: ['class'] });
     }
 
-    window.Love17 = { replay: play, live: LIVE };
-})();
+    // 等首页入场后再亮起金星。后台打开时等到她真的看见这一页。
+    setTimeout(() => {
+        if (document.hidden) document.addEventListener('visibilitychange', start);
+        else start();
+    }, 700);
+    document.fonts?.ready.then(() => { if (size) redraw(); });
+    reduced.addEventListener('change', () => {
+        if (reduced.matches && size) finish(false);
+    });
+    return redraw;
+}

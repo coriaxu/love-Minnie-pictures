@@ -2627,20 +2627,6 @@ html.vt-detail .detail-modal, html.vt-arrive .detail-modal { transition: none; }
     outline: none;
 }
 
-.detail-action-btn {
-    width: 38px;
-    height: 38px;
-    border-radius: 50%;
-    border: 1px solid rgba(42, 27, 51, 0.2);
-    background: transparent;
-    color: var(--paper-ink-2);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    flex-shrink: 0;
-}
-
 .detail-body {
     flex: 1;
     min-height: 0;
@@ -2707,8 +2693,7 @@ html.vt-detail .detail-modal, html.vt-arrive .detail-modal { transition: none; }
     text-wrap: pretty;
 }
 
-.detail-letter:empty,
-.detail-description:empty {
+.detail-letter:empty {
     display: none;
 }
 
@@ -2727,13 +2712,6 @@ html.vt-detail .detail-modal, html.vt-arrive .detail-modal { transition: none; }
     border-radius: 6px;
     font-size: 21px;
     box-shadow: inset 0 0 0 2.5px var(--seal), inset 0 0 0 3.6px rgba(246, 237, 228, 0.6);
-}
-
-.detail-description {
-    margin-top: 14px;
-    font-size: 0.86rem;
-    line-height: 1.8;
-    color: var(--paper-ink-2);
 }
 
 body.modal-open {

@@ -136,6 +136,7 @@ body.l17-arrive .home-moon-halo {
 
 @media (prefers-reduced-motion: reduce) {
     .l17-note, .l17-card, .l17-start { transition: none; }
+    .l17-replay { display: none; }
 }
 
 /* 收起的按钮和卡片不能再挡住月洞窗和星盘（display 规则会盖掉 hidden 属性） */

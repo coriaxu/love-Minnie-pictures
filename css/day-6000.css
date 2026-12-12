@@ -1,6 +1,6 @@
 /**
  * Day 6000 · 6000 天纪念日特效样式
- * 仅在 2026-05-14 当天加载与触发，5-15 后由 once 字段自动归位
+ * 包含 6000 天存档、共用字体与节日动画。
  *
  * 设计语言：克制的私人星座馆
  *   - 沿用 Starry Night 主基调，整体色温调暖一档
@@ -9,7 +9,7 @@
  */
 
 /* ============================================================
-   纪念页专用字体：本地文件，只在纪念页用到时才下载
+   本地字体，Bodoni Moda 也用于日常页面
    （手机不挂 VPN 时 Google Fonts 打不开，所以不再走外链）
    ============================================================ */
 @font-face {
@@ -53,20 +53,16 @@
 }
 
 /* ============================================================
-   色彩变量（与 docs/ANNIVERSARY_EFFECTS.md 同步）
+   色彩变量
    ============================================================ */
 :root {
     --d6k-sky-deep: #050a1f;           /* 深空蓝（主底色） */
     --d6k-sky-mid:  #0a1530;           /* 中层星云蓝 */
-    --d6k-star-glow: #DCE7FF;          /* 6000 颗星的冷白光（蓝白） */
     --d6k-today-star: #FFE8B0;         /* 今天那颗：暖金白（冷海中唯一的温暖焦点） */
     --d6k-text-primary: #E8EEFF;       /* 主文字冷白 */
     --d6k-text-soft: rgba(232, 238, 255, 0.78);
     --d6k-envelope-wax: #8B3A2E;       /* 封蜡红 */
-    --d6k-envelope-paper: #F4E4C1;     /* 信纸暖米色（信纸跟星空对比，温暖打动人） */
-    --d6k-envelope-paper-deep: #E6D2A8;
     --d6k-overlay-bg: transparent;  /* canvas 自带夜空渐变底，overlay 不再叠暗色 */
-    --d6k-ambient-cool: rgba(180, 210, 255, 0.05);
 }
 
 /* ============================================================
@@ -87,7 +83,6 @@ body.d6k-active {
 }
 
 /* stage1 期间额外隐藏主页主内容（只在 stage1 这段窗口） */
-body.d6k-stage1-only .grid-container,
 body.d6k-stage1-only .home {
     opacity: 0 !important;
     transition: opacity var(--lm-enter) var(--lm-ease);
@@ -421,26 +416,6 @@ body.is-day-6000 .home {
     height: 100%;
     object-fit: cover;
     display: block;
-}
-
-/* ============================================================
-   主页变形：在 5-14 当天激活
-   设计意图：参考"夕阳海边情侣"温暖玫瑰金主题
-   - 完全用 overlay 接管主页视觉
-   - 原 hero/counter/导航/引言 全部隐藏
-   - overlay 内部按 6000 天专属布局
-   ============================================================ */
-
-/* 隐藏所有原主页可视元素，让 overlay 是唯一可见层 */
-body.is-day-6000 .typography-hero,
-body.is-day-6000 #day-counter,
-body.is-day-6000 .counter-bg,
-body.is-day-6000 .grid-container > header,
-body.is-day-6000 .grid-container > footer,
-body.is-day-6000 .desktop-main-nav {
-    opacity: 0 !important;
-    visibility: hidden !important;
-    transition: opacity var(--lm-enter) var(--lm-ease);
 }
 
 /* ============================================================
@@ -1002,37 +977,6 @@ body.is-day-6000 .desktop-main-nav {
     100% {
         opacity: 0;
         transform: translateY(-100vh) scale(0.5);
-    }
-}
-
-/* === 玫瑰金几何 (恋爱纪念日) === */
-@keyframes goldenFall {
-    0% {
-        opacity: 0;
-        transform: translateY(0) rotate(0deg);
-    }
-
-    10% {
-        opacity: 1;
-    }
-
-    100% {
-        opacity: 0;
-        transform: translateY(110vh) rotate(var(--rotation, 360deg));
-    }
-}
-
-@keyframes grainFade {
-    0% {
-        opacity: 0;
-    }
-
-    50% {
-        opacity: 0.08;
-    }
-
-    100% {
-        opacity: 0.05;
     }
 }
 
