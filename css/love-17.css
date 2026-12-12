@@ -13,7 +13,7 @@ body.l17-waiting .home-disc-canvas { opacity: 0.42; transition: opacity 1000ms v
 body.l17-playing .home-disc-canvas { opacity: 0.22; transition: opacity 900ms var(--lm-in-out); }
 body.l17-done .home-disc-canvas { opacity: 0.6; transition-duration: 1400ms; }
 body.l17-playing .home-ring-dot:not(.is-today) { opacity: 0.35; transition: opacity 900ms var(--lm-in-out); }
-body.l17-done .home-ring-dot { transition: opacity 1400ms var(--lm-in-out), transform var(--lm-feedback) var(--lm-ease), background-color var(--lm-feedback) ease, box-shadow var(--lm-feedback) ease; }
+body.l17-done .home-ring-dot { transition: opacity 1400ms var(--lm-in-out), transform var(--lm-feedback) var(--lm-ease), background-color var(--lm-feedback) var(--lm-ease), box-shadow var(--lm-feedback) var(--lm-ease); }
 
 /* 今天那颗：连到时亮一下，之后一整天带一圈光 */
 body.l17-done .home-ring-dot.is-today {
@@ -31,7 +31,7 @@ body.l17-arrive .home-ring-dot.is-today {
 /* 月洞窗外那圈金线跟着暖起来 */
 body.l17-done .home-moon-halo {
     transition: box-shadow 1400ms var(--lm-ease);
-    box-shadow: 0 0 calc(22px + var(--hold) * 40px) rgba(236, 208, 154, calc(0.2 + var(--hold) * 0.3)), 0 0 90px rgba(236, 192, 111, 0.12);
+    box-shadow: 0 0 22px rgba(236, 208, 154, .2), 0 0 90px rgba(236, 192, 111, 0.12);
 }
 body.l17-arrive .home-moon-halo {
     animation: l17-halo 1500ms var(--lm-ease) both;
@@ -68,14 +68,14 @@ body.l17-arrive .home-moon-halo {
     opacity: 0;
     scale: 0.96;
     box-shadow: 0 0 0 0 rgba(236, 208, 154, 0.35), 0 8px 26px rgba(8, 4, 16, 0.5);
-    transition: opacity 600ms var(--lm-ease), scale 600ms var(--lm-ease), background-color var(--lm-feedback) ease;
+    transition: opacity var(--lm-enter) var(--lm-ease), scale var(--lm-enter) var(--lm-ease), background-color var(--lm-feedback) var(--lm-ease);
 }
 .l17-start.is-shown { opacity: 1; scale: 1; }
 .l17-start svg { width: 1.05em; height: 1.05em; fill: var(--gold, #ecd09a); }
 .l17-start:hover { background: rgba(40, 24, 60, 0.78); }
 .l17-start:focus-visible { outline: 1px solid var(--gold, #ecd09a); outline-offset: 5px; }
 @media (prefers-reduced-motion: no-preference) {
-    .l17-start.is-shown { animation: l17-breathe 2.6s ease-in-out 700ms infinite; }
+    .l17-start.is-shown { animation: l17-breathe 2.6s var(--lm-in-out) 700ms 1; }
 }
 @keyframes l17-breathe {
     0%, 100% { box-shadow: 0 0 0 0 rgba(236, 208, 154, 0.32), 0 8px 26px rgba(8, 4, 16, 0.5); }
@@ -92,7 +92,7 @@ body.l17-arrive .home-moon-halo {
     text-wrap: balance;
     opacity: 0;
     transform: translateY(4px);
-    transition: opacity 900ms var(--lm-ease), transform 900ms var(--lm-ease);
+    transition: opacity var(--lm-enter) var(--lm-ease), transform var(--lm-enter) var(--lm-ease);
 }
 .l17-note.is-shown { opacity: 1; transform: none; }
 
@@ -116,7 +116,7 @@ body.l17-arrive .home-moon-halo {
     text-align: left;
     pointer-events: auto;
     opacity: 0;
-    transition: opacity var(--lm-enter) var(--lm-ease), translate var(--lm-enter) var(--lm-ease);
+    transition: opacity var(--lm-feedback) var(--lm-ease), translate var(--lm-enter) var(--lm-ease);
     translate: 0 4px;
 }
 .l17-card.is-open { opacity: 1; translate: 0 0; }

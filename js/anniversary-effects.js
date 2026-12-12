@@ -28,6 +28,7 @@
             inset: 0;
             z-index: 9998;
             pointer-events: none;
+            transition: opacity var(--lm-enter) var(--lm-ease);
             overflow: hidden;
         `;
         document.body.appendChild(effectsContainer);
@@ -86,31 +87,20 @@
         return textOverlay;
     };
 
-    const removeTextOverlay = (delay = 3000) => {
-        if (!textOverlay) return;
-        later(() => {
-            if (textOverlay) {
-                textOverlay.style.opacity = '0';
-                later(() => {
-                    textOverlay?.remove();
-                    textOverlay = null;
-                }, 220);
-            }
-        }, delay);
-    };
+    const busy = () => document.hidden || document.body.matches('.d6k-active, .modal-open, .choosing-season, .is-holding, .is-turning');
 
-    const removeEffectsContainer = (delay = 5000) => {
+    // 只移除当时那一层。中途重播或切到减少动态效果也不用等固定时长。
+    function fadeOut(layer, delay) {
         later(() => {
-            if (effectsContainer) {
-                effectsContainer.style.transition = 'opacity var(--lm-enter) var(--lm-ease)';
-                effectsContainer.style.opacity = '0';
-                later(() => {
-                    effectsContainer?.remove();
-                    effectsContainer = null;
-                }, 1000);
-            }
+            if (!layer.isConnected) return;
+            layer.style.opacity = '0';
+            Promise.allSettled(layer.getAnimations().map(a => a.finished)).then(() => {
+                layer.remove();
+                if (textOverlay === layer) textOverlay = null;
+                if (effectsContainer === layer) effectsContainer = null;
+            });
         }, delay);
-    };
+    }
 
     // ============================================================
     // 方案 A: 盛大庆典特效
@@ -265,7 +255,7 @@
         const maxPetals = 7;
 
         const createPetal = () => {
-            if (petalsOnScreen >= maxPetals || document.hidden || document.body.classList.contains('d6k-active')) return;
+            if (petalsOnScreen >= maxPetals || busy()) return;
 
             const petal = document.createElement('div');
             petal.className = 'effect-petal';
@@ -289,7 +279,6 @@
                 transform: rotate(${rotation}deg);
                 opacity: 0.85;
                 cursor: pointer;
-                pointer-events: auto;
                 animation: petalFall ${duration}ms linear forwards;
                 --sway: ${swayAmount}px;
                 --rotation: ${rotation + 180}deg;
@@ -337,7 +326,7 @@
         const container = createEffectsContainer();
 
         const createFirework = () => {
-            if (document.hidden || document.body.classList.contains('d6k-active')) return;
+            if (busy()) return;
             const x = 10 + Math.random() * 80;
             const y = 5 + Math.random() * 25; // 屏幕上方 1/3
             const colorIndex = Math.floor(Math.random() * colors.length);
@@ -457,7 +446,7 @@
     // 同一台设备只需记住上次实际播放的完整日期。预览不读写正式记录。
     function play(event, date) {
         if (event.once) return event.play();
-        if (reduced.matches) return;
+        if (reduced.matches || busy()) return;
         const remember = date && !event.continuous;
         if (remember) {
             try {
@@ -466,10 +455,10 @@
         }
         if (event.title) {
             createTextOverlay(event.title, event.colors);
-            removeTextOverlay(event.continuous ? 3000 : 4000);
+            fadeOut(textOverlay, event.continuous ? 3000 : 4000);
         }
         stopBackground = event.play(event.colors);
-        if (!event.continuous) removeEffectsContainer(6000);
+        if (!event.continuous) fadeOut(effectsContainer, 6000);
         if (remember) {
             try { localStorage.setItem(STORAGE_KEY, date); } catch { /* 下次打开时重播。 */ }
         }

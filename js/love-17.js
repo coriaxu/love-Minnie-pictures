@@ -234,6 +234,7 @@ export function startConstellation({ disc, years, iso, preview, geometry, greet 
     const ease = (t) => 1 - Math.pow(1 - t, 3);
 
     let playing = false;
+    let settleTimer, arrivalTimer;
     let swallowClick = false;
     const statusLine = `${hanNum(years)}年了。`;
 
@@ -248,24 +249,28 @@ export function startConstellation({ disc, years, iso, preview, geometry, greet 
         cancelAnimationFrame(raf);
         setPhase('waiting');
         startBtn.hidden = false;
-        requestAnimationFrame(() => startBtn.classList.add('is-shown'));
+        requestAnimationFrame(() => { if (body.classList.contains('l17-waiting')) startBtn.classList.add('is-shown'); });
         const t0 = performance.now();
         const breathe = (now) => {
             if (!body.classList.contains('l17-waiting')) return;
-            dim = Math.min(1, (now - t0) / 1000);
+            dim = Math.min(1, Math.max(0, now - t0) / 1000);
             draw(now);
-            raf = requestAnimationFrame(breathe);
+            if (dim < 1) raf = requestAnimationFrame(breathe);
         };
         raf = requestAnimationFrame(breathe);
     }
 
     function hideStart() {
         startBtn.classList.remove('is-shown');
-        setTimeout(() => { if (!startBtn.classList.contains('is-shown')) startBtn.hidden = true; }, 400);
+        startBtn.inert = true;
+        Promise.allSettled(startBtn.getAnimations().map(a => a.finished)).then(() => { startBtn.hidden = true; });
     }
 
     function play() {
         if (reduced.matches) return finish(false);
+        clearTimeout(settleTimer);
+        clearTimeout(arrivalTimer);
+        body.classList.remove('l17-arrive');
         cancelAnimationFrame(raf);
         closeCard();
         hideStart();
@@ -321,11 +326,12 @@ export function startConstellation({ disc, years, iso, preview, geometry, greet 
         setPhase('done');
         if (arrived && !reduced.matches) {
             body.classList.add('l17-arrive');
-            setTimeout(() => body.classList.remove('l17-arrive'), 1600);
+            arrivalTimer = setTimeout(() => body.classList.remove('l17-arrive'), 1600);
         }
         // 先把线留在最亮处一会儿，再退成安静的样子
         draw(performance.now());
-        setTimeout(() => {
+        clearTimeout(settleTimer);
+        settleTimer = setTimeout(() => {
             settled = true;
             draw(performance.now());
         }, arrived ? 1200 : 0);
@@ -354,12 +360,17 @@ export function startConstellation({ disc, years, iso, preview, geometry, greet 
     let cardFor = -1;
 
     function closeCard() {
+        if (cardFor === -1) return;
         card.classList.remove('is-open');
-        card.hidden = true;
+        card.inert = true;
         cardFor = -1;
+        Promise.allSettled(card.getAnimations().map(a => a.finished)).then(() => {
+            if (cardFor === -1) card.hidden = true;
+        });
     }
 
     function openCard(i) {
+        const before = cardFor === -1 ? null : card.getBoundingClientRect();
         const p = pts[i];
         card.innerHTML =
             `<span class="l17-card-year num">${pts[i].year}<span class="l17-card-md">.12.10</span></span>` +
@@ -372,13 +383,15 @@ export function startConstellation({ disc, years, iso, preview, geometry, greet 
         card.style.transform = `translate(${right ? 'calc(-100% - 14px)' : '14px'}, ${below ? '-6px' : 'calc(-100% + 6px)'})`;
         card.hidden = false;
         cardFor = i;
-        requestAnimationFrame(() => card.classList.add('is-open'));
+        card.inert = false;
+        if (before) window.LoveMotion?.settle(card, before);
+        requestAnimationFrame(() => { if (cardFor === i) card.classList.add('is-open'); });
     }
 
     function hitStar(event) {
         const rect = disc.getBoundingClientRect();
-        const x = event.clientX - rect.left;
-        const y = event.clientY - rect.top;
+        const x = (event.clientX - rect.left) * size / rect.width;
+        const y = (event.clientY - rect.top) * size / rect.height;
         const reach = Math.max(16, size * 0.04);
         let best = -1;
         let bestD = reach;

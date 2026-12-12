@@ -21,7 +21,7 @@
                 ['icon', 'images/sunflower.svg', 'image/svg+xml'],
                 ['apple-touch-icon', 'images/app-icon-180.png'],
                 ['stylesheet', 'fonts/wenkai/lxgwwenkaiscreen.css'],
-                ['stylesheet', 'css/motion.css?v=1']
+                ['stylesheet', 'css/motion.css?v=2']
             ].forEach(function (item) {
                 var link = document.createElement('link');
                 link.rel = item[0];
@@ -145,13 +145,18 @@
             font-size: 1rem;
             letter-spacing: 0.14em;
             text-decoration: none;
-            transition: background-color var(--lm-feedback) ease, border-color var(--lm-feedback) ease, scale var(--lm-press) var(--lm-ease);
+            transition: background-color var(--lm-feedback) var(--lm-ease), border-color var(--lm-feedback) var(--lm-ease), scale var(--lm-press) var(--lm-ease);
         }
 
         a.quiet {
             border-color: var(--gold-3);
             background: transparent;
             color: var(--paper-3);
+        }
+
+        @media (max-height: 480px) {
+            body { gap: 14px; height: auto; }
+            .window { width: min(28svh, 124px); }
         }
 
         a:hover,
@@ -168,10 +173,10 @@
     <div class="window" aria-hidden="true"><span>404</span></div>
     <div>
         <h1>这扇窗里，还没有画。</h1>
-        <p>大概是路走岔了，回到今天的画信吧。</p>
+        <p>这个地址找不到画信。可以回到首页，或去长廊找找。</p>
     </div>
     <nav aria-label="去别处看看">
-        <a href="index.html">回到今天</a>
+        <a href="index.html">回到首页</a>
         <a class="quiet" href="gallery.html#corridor">沿长廊走走</a>
     </nav>
 </body>

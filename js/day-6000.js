@@ -379,6 +379,7 @@
         img.loading = 'lazy';
         img.decoding = 'async';
         img.alt = item.loveLetter || item.date;
+        img.addEventListener('load', () => img.classList.add('is-loaded'), { once: true });
         img.addEventListener('error', () => { img.src = `images/${item.filename}`; }, { once: true });
         img.src = `images/thumbs/${item.filename}`;
     }
@@ -423,7 +424,7 @@
         glow.className = 'd6k-bg-overlay';
         overlay.appendChild(glow);
 
-        // 顶部条：FOR MY WIFE | ❤
+        // 提示和入口共用一个按钮。
         const topBar = document.createElement('header');
         topBar.className = 'd6k-top-bar';
         topBar.innerHTML = `
@@ -431,15 +432,12 @@
             <div class="d6k-top-right">
                 <button class="d6k-letter-btn" id="d6k-envelope"
                         aria-label="打开 6000 天情书"
-                        type="button">♥</button>
+                        type="button"><span>拆开情书</span><span aria-hidden="true">♥</span></button>
             </div>
         `;
         overlay.appendChild(topBar);
 
-        const cue = document.createElement('p');
-        cue.className = 'd6k-letter-cue';
-        cue.textContent = '熊老婆，点开今天这封信。';
-        overlay.appendChild(cue);
+        const fromGallery = document.body.classList.contains('gallery-page');
 
         // 中央主体
         const center = document.createElement('main');
@@ -457,9 +455,8 @@
             </p>
             <p class="d6k-origin">2009.12.10 · QUANZHOU → 2026.05.14 · BEIJING</p>
             <nav class="d6k-nav">
-                <a href="index.html" class="d6k-nav-link is-active">HOME</a>
-                <a href="gallery.html" class="d6k-nav-link">GALLERY</a>
-                <span class="d6k-nav-icon">♥</span>
+                <button class="d6k-nav-link is-active" type="button" id="d6k-return">返回${fromGallery ? '画廊' : '首页'}</button>
+                <a href="${fromGallery ? 'index' : 'gallery'}.html" class="d6k-nav-link">${fromGallery ? '回到首页' : '去看画信'}</a>
             </nav>
             <section class="d6k-memory-ribbon" aria-label="最近的每日爱意图片"></section>
             <span class="d6k-deco-star s1">✦</span>
@@ -472,7 +469,7 @@
         loadFrames(center.querySelector('.d6k-memory-ribbon'), 'memory');
         overlay.appendChild(center);
 
-        // 底部：左下三行文案 + 右下箭头
+        // 底部题记
         const bottom = document.createElement('footer');
         bottom.className = 'd6k-bottom';
         bottom.innerHTML = `
@@ -481,13 +478,13 @@
                 <p>THANK YOU FOR BEING</p>
                 <p>MY EVERYTHING.</p>
             </div>
-            <div class="d6k-arrow" aria-hidden="true">↓</div>
         `;
         overlay.appendChild(bottom);
 
         document.body.appendChild(overlay);
 
-        // ❤️ 按钮 = 信封 trigger（点击打开 stage 3 情书）
+        overlay.querySelector('#d6k-return').addEventListener('click', cleanup);
+        // 第三幕和第二幕分别管理焦点。
         const letterBtn = overlay.querySelector('#d6k-envelope');
         const openLetter = () => {
             if (envelopeOpened) return;
@@ -496,7 +493,7 @@
         };
         letterBtn.addEventListener('click', openLetter);
         letterBtn.focus({ preventScroll: true });
-        requestAnimationFrame(() => overlay.classList.add('is-visible', 'is-letter-ready'));
+        requestAnimationFrame(() => overlay.classList.add('is-visible'));
         state.autoOpenTimer = setTimeout(openLetter, 9500);
     };
 
@@ -551,7 +548,7 @@
         toggleBtn.id = 'd6k-letter-toggle';
         toggleBtn.setAttribute('aria-label', '折起信纸，只看星空');
         toggleBtn.title = '折起信纸，只看星空';
-        toggleBtn.innerHTML = '<span aria-hidden="true">✦</span><span aria-hidden="true">✉</span>';
+        toggleBtn.innerHTML = '<span aria-hidden="true">✦ 只看星空</span><span aria-hidden="true">✉ 展开信纸</span>';
         toggleBtn.setAttribute('aria-controls', 'd6k-letter');
         toggleBtn.setAttribute('aria-expanded', 'true');
         toggleBtn.type = 'button';
@@ -658,7 +655,11 @@
             overlay.classList.remove('is-open');
             if (stage2) stage2.inert = false;
             envelopeOpened = false;
-            envelope?.focus({ preventScroll: true });
+            if (envelope) {
+                envelope.firstElementChild.textContent = '再读情书';
+                envelope.setAttribute('aria-label', '再读 6000 天情书');
+                envelope.focus({ preventScroll: true });
+            }
             overlay.inert = true;
             stopMusic();
             Promise.allSettled(overlay.getAnimations().map(a => a.finished)).then(() => overlay.remove());
@@ -864,6 +865,10 @@
         const run = begin();
 
         try {
+            if (prefersReducedMotion()) {
+                runStage2_HeroAndEnvelope();
+                return;
+            }
             await runStage1_Starfield();
             if (run === state.run) await runTransition_StageOut();
         } catch (e) {
@@ -872,6 +877,7 @@
     };
 
     const cleanup = () => {
+        const returning = document.body.dataset.d6kRunning === '1';
         state.run++;
         if (state.autoOpenTimer) {
             clearTimeout(state.autoOpenTimer);
@@ -890,6 +896,7 @@
         state.cleanupFns = [];
         if (state.returnFocus?.isConnected) state.returnFocus.focus({ preventScroll: true });
         state.returnFocus = null;
+        if (returning) window.LoveMotion?.enter(document.querySelector('.home, .lm-main'), 0, 4, 'enter');
     };
     document.addEventListener('keydown', e => {
         if (e.key === 'Escape' && document.body.dataset.d6kRunning === '1') cleanup();
@@ -973,7 +980,7 @@
                 padding: 6px 12px;
                 cursor: pointer;
                 white-space: nowrap;
-                transition: background 0.2s ease;
+                transition: background var(--lm-feedback) var(--lm-ease);
             `;
             b.onmouseenter = () => b.style.background = 'rgba(255, 210, 127, 0.12)';
             b.onmouseleave = () => b.style.background = 'transparent';

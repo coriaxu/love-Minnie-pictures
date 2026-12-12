@@ -228,7 +228,6 @@ body.home-page {
 }
 
 .home-disc {
-    --hold: 0;
     position: relative;
     width: var(--disc);
     height: var(--disc);
@@ -302,10 +301,19 @@ body.is-turning .home-disc {
     border-radius: 50%;
     background-color: rgba(243, 176, 192, 0.82);
     opacity: 1;
-    transition: transform var(--lm-feedback) var(--lm-ease), background-color var(--lm-feedback) ease, box-shadow var(--lm-feedback) ease;
+    transition: transform var(--lm-feedback) var(--lm-ease), background-color var(--lm-feedback) var(--lm-ease), box-shadow var(--lm-feedback) var(--lm-ease);
 }
 
-body.is-turning .home-ring-dot { transition: none; }
+/* 选中的光圈只转动角度，拖动时直接追随指尖。 */
+.home-ring::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: rotate(var(--dial-angle, 0deg));
+    transition: transform var(--lm-feedback) var(--lm-ease);
+    background: radial-gradient(circle at 50% 24.5%, transparent calc(var(--dot) * 1.5), var(--gold-2) calc(var(--dot) * 1.6), transparent calc(var(--dot) * 1.95));
+}
+body.is-turning .home-ring-dot, body.is-turning .home-ring::after { transition: none; }
 
 .home-ring-dot.is-empty {
     background-color: rgba(244, 230, 200, 0.22);
@@ -338,10 +346,21 @@ body.is-turning .home-ring-dot { transition: none; }
     height: calc(44% + 10px);
     transform: translate(-50%, -50%);
     border-radius: 50%;
-    background: conic-gradient(var(--gold) calc(var(--hold) * 1turn), var(--gold-3) 0);
-    box-shadow: 0 0 calc(12px + var(--hold) * 40px) rgba(236, 208, 154, calc(0.06 + var(--hold) * 0.3));
+    background: var(--gold-3);
+    box-shadow: 0 0 12px rgba(236, 208, 154, .06);
     pointer-events: none;
-    transition: box-shadow var(--lm-feedback) var(--lm-ease);
+}
+
+.home-moon-halo svg {
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+    fill: none;
+    stroke: var(--gold);
+    stroke-width: 2;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    transition: stroke-dashoffset var(--lm-feedback) var(--lm-ease);
 }
 
 /* 月洞窗 */
@@ -379,7 +398,7 @@ body.is-turning .home-ring-dot { transition: none; }
 .home-moon.has-art .is-current { opacity: 1; }
 .home-moon.has-art.is-swapping .is-current { opacity: .65; }
 .home-moon-clear { background-image: var(--art); }
-.home-moon.has-art .home-moon-clear { opacity: var(--hold); }
+
 
 /* 窗纸：中心透一点光，四周略暗，再叠一层极淡的纸纹 */
 .home-moon-paper {
@@ -394,22 +413,20 @@ body.is-turning .home-ring-dot { transition: none; }
     box-shadow:
         inset 0 0 0 1px rgba(255, 248, 230, 0.18),
         inset 0 0 38px rgba(14, 8, 23, 0.42);
-    opacity: calc(1 - var(--hold));
+    opacity: 1;
     transition: opacity var(--lm-feedback) var(--lm-ease);
 }
 
-/* 按住时雾跟着手走，不要过渡 */
-body.is-holding .home-moon-clear,
-body.is-holding .home-moon-paper,
-body.is-holding .home-moon-halo {
-    transition: none;
+/* 按住时共用一只钟，松手从当前进度退回，不逐帧重算模糊。 */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .home-moon.has-art:not(.is-swapping):hover .home-moon-clear { opacity: .26; }
 }
-
-@media (hover: hover) {
-    .home-moon:hover .home-moon-art {
-        filter: blur(calc(var(--moon-blur, 6px) * 0.45 * (1 - var(--hold)))) saturate(1.06) brightness(0.96);
-        transform: scale(0.985);
-    }
+.is-holding .home-moon-halo svg { stroke-dashoffset: 0; }
+.is-holding .home-moon .home-moon-paper { opacity: 0; }
+.is-holding .home-moon.has-art:not(.is-swapping) .home-moon-clear { opacity: 1; }
+.is-holding :is(.home-moon-halo svg, .home-moon-clear, .home-moon-paper) {
+    transition-duration: var(--hold-time);
+    transition-timing-function: linear;
 }
 
 .home-moon:focus-visible {
@@ -461,7 +478,7 @@ body.is-holding .home-moon-halo {
 
 .home-dial-hint {
     flex: 1;
-    min-height: 44px;
+    min-height: 46px;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -525,14 +542,6 @@ body.is-away .home-hint-idle {
     line-height: 1.5;
     letter-spacing: 0.04em;
     text-wrap: balance;
-}
-
-.home-status {
-    transition: opacity var(--lm-feedback) var(--lm-ease);
-}
-
-.home-status.is-pending {
-    opacity: 0;
 }
 
 .home-meta {
@@ -600,6 +609,7 @@ body.is-away .home-hint-idle {
     color: var(--paper-2);
 }
 
+.home-assist { display: none; }
 .home-hints {
     display: none;
     list-style: none;
@@ -713,7 +723,8 @@ body.is-reduced .home-time-num .hd-in {
 }
 
 .home-time-letter[hidden] {
-    display: none;
+    display: inline-flex;
+    visibility: hidden;
 }
 
 .home-time-letter .num {
@@ -817,6 +828,7 @@ body.is-ready .home-orbit {
         --disc: min(72svh, 40vw);
     }
 
+    .home-cta { min-width: min(14.6rem, 45vw); justify-content: center; }
     .home-main {
         flex-direction: row;
         gap: 6vw;
@@ -939,6 +951,10 @@ body.is-ready .home-orbit {
         display: inline-flex;
     }
 
+    .home-cta { min-width: 14.6rem; justify-content: center; }
+    .home-assist { display: grid; align-items: center; justify-items: start; min-height: 64px; }
+    .home-assist > * { grid-area: 1 / 1; }
+    .is-away .home-hints { visibility: hidden; }
     .home-words .home-back:not([hidden]) {
         display: inline-flex;
         align-items: center;
@@ -957,6 +973,20 @@ body.is-ready .home-orbit {
     }
 }
 
+@media (max-width: 360px) {
+    .home-dial-hint { font-size: .74rem; letter-spacing: .02em; }
+    .home-greet { font-size: 6vw; }
+}
+.home-top-link, .home-foot-link {
+    transition: color var(--lm-feedback) var(--lm-ease), scale var(--lm-press) var(--lm-ease);
+}
+.home-top-link:focus-visible, .home-foot-link:focus-visible {
+    outline: 1px solid var(--gold);
+    outline-offset: 3px;
+}
+.home-dial-btn:enabled:hover { border-color: var(--gold-2); }
+.home-time-letter, .home-meta-days { font-variant-numeric: tabular-nums; }
+#home-image-caption { overflow-wrap: anywhere; max-width: min(88vw, 22em); }
 .retry-link {
     color: inherit;
     background: transparent;

@@ -321,10 +321,10 @@ body.is-day-6000 .home {
 /* 折起/展开切换按钮 —— 放在关闭按钮左侧 */
 #d6k-letter-toggle {
     position: fixed;
-    top: 24px;
-    right: 76px;
-    width: 40px;
-    height: 40px;
+    top: max(22px, env(safe-area-inset-top));
+    right: max(80px, calc(env(safe-area-inset-right) + 80px));
+    width: 7.6rem;
+    height: 44px;
     border: 1px solid rgba(245, 230, 200, 0.4);
     background: transparent;
     color: var(--d6k-text-primary);
@@ -508,13 +508,14 @@ body.is-day-6000 .home {
 }
 
 .d6k-letter-btn {
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
+    min-height: 44px;
+    padding: 0 16px;
+    gap: .6em;
+    border-radius: 999px;
+    font: .95rem 'LXGW WenKai Screen', serif;
     border: 1.5px solid #8B3A4F;
     background: transparent;
     color: #8B3A4F;
-    font-size: 1.1rem;
     cursor: pointer;
     display: flex;
     align-items: center;
@@ -526,33 +527,6 @@ body.is-day-6000 .home {
 .d6k-letter-btn:hover {
     background: rgba(139, 58, 79, 0.1);
     transform: scale(1.08);
-}
-
-.d6k-letter-cue {
-    position: fixed;
-    top: 92px;
-    right: 56px;
-    z-index: 6;
-    max-width: min(320px, calc(100vw - 40px));
-    margin: 0;
-    padding: 10px 16px;
-    border: 1px solid rgba(139, 58, 79, 0.16);
-    border-radius: 999px;
-    background: rgba(255, 239, 235, 0.54);
-    color: #7C2E47;
-    font-family: 'LXGW WenKai Screen', serif;
-    font-size: 0.95rem;
-    letter-spacing: 0.04em;
-    opacity: 0;
-    transform: translateY(-6px);
-    transition: opacity var(--lm-enter) var(--lm-ease), transform var(--lm-enter) var(--lm-ease);
-    pointer-events: none;
-    box-shadow: 0 10px 30px rgba(124, 46, 71, 0.12);
-}
-
-#d6k-stage2-overlay.is-letter-ready .d6k-letter-cue {
-    opacity: 1;
-    transform: translateY(0);
 }
 
 /* ============================================================
@@ -674,7 +648,9 @@ body.is-day-6000 .home {
 }
 
 .d6k-nav-link {
-    font-family: 'Inter', sans-serif;
+    cursor: pointer;
+    border: 0;
+    font-family: 'LXGW WenKai Screen', serif;
     font-size: 0.82rem;
     font-weight: 600;
     letter-spacing: 0.2em;
@@ -682,7 +658,7 @@ body.is-day-6000 .home {
     border-radius: 999px;
     color: #8B3A4F;
     text-decoration: none;
-    transition: color var(--lm-feedback) ease, background-color var(--lm-feedback) ease, scale var(--lm-press) var(--lm-ease);
+    transition: color var(--lm-feedback) var(--lm-ease), background-color var(--lm-feedback) var(--lm-ease), scale var(--lm-press) var(--lm-ease);
 }
 
 .d6k-nav-link.is-active {
@@ -695,12 +671,6 @@ body.is-day-6000 .home {
     color: #6A2B3D;
     text-decoration: underline;
     text-underline-offset: 4px;
-}
-
-.d6k-nav-icon {
-    color: #C8607A;
-    font-size: 1.1rem;
-    padding: 0 8px;
 }
 
 /* 装饰星星 — 散布在 hero 周围 */
@@ -756,7 +726,7 @@ body.is-day-6000 .home {
 }
 
 /* ============================================================
-   底部：左下三行文案 + 右下箭头
+   底部题记
    ============================================================ */
 .d6k-bottom {
     position: absolute;
@@ -784,13 +754,6 @@ body.is-day-6000 .home {
 
 .d6k-corner-text p {
     margin: 0;
-}
-
-.d6k-arrow {
-    font-size: 1.4rem;
-    color: #6A2B3D;
-    opacity: 1;
-    animation: d6kFadeUp var(--lm-enter) var(--lm-ease) both;
 }
 
 @media (min-width: 701px) and (max-height: 520px) {
@@ -826,10 +789,7 @@ body.is-day-6000 .home {
         font-size: 0.7rem;
         letter-spacing: 0.18em;
     }
-    .d6k-letter-btn {
-        width: 36px;
-        height: 36px;
-    }
+    .d6k-letter-btn { padding: 0 12px; }
     .d6k-handwriting {
         font-size: clamp(1.4rem, 6vw, 2rem);
     }
@@ -878,13 +838,6 @@ body.is-day-6000 .home {
    响应式：移动端
    ============================================================ */
 @media (max-width: 600px) {
-    #d6k-envelope {
-        width: 52px;
-        height: 40px;
-        top: 20px;
-        right: 16px;
-    }
-
     #d6k-letter {
         margin: 40px 16px;
         padding: 28px 22px;
@@ -892,10 +845,11 @@ body.is-day-6000 .home {
         line-height: 1.95;
     }
 
-    #d6k-letter-close {
-        top: 16px;
-        right: 16px;
+    #d6k-letter-close, #d6k-letter-toggle {
+        top: max(12px, env(safe-area-inset-top));
     }
+    #d6k-letter-close { right: max(16px, env(safe-area-inset-right)); }
+    #d6k-letter { margin-top: calc(72px + env(safe-area-inset-top)); }
 
     .d6k-filmstrip-frame {
         width: 48px;
@@ -921,9 +875,14 @@ body.is-day-6000 .home {
     font: inherit;
     cursor: pointer;
 }
+#d6k-letter-toggle {
+    font: .9rem/1.4 'LXGW WenKai Screen', serif;
+    border-radius: 22px;
+    background-color: rgba(18, 12, 34, .85);
+}
 #d6k-letter-toggle span {
     position: absolute;
-    transition: opacity var(--lm-feedback) ease, transform var(--lm-feedback) var(--lm-ease);
+    transition: opacity var(--lm-feedback) var(--lm-ease), transform var(--lm-feedback) var(--lm-ease);
 }
 #d6k-letter-toggle[aria-expanded="true"] span:last-child,
 #d6k-letter-toggle[aria-expanded="false"] span:first-child { opacity: 0; transform: scale(.85); }
@@ -936,7 +895,19 @@ body.is-day-6000 .home {
     .d6k-bottom { display: none; }
 }
 
+.d6k-filmstrip-frame img, .d6k-memory-frame img {
+    transition: opacity var(--lm-enter) var(--lm-ease);
+}
+.d6k-filmstrip-frame img:not(.is-loaded), .d6k-memory-frame img:not(.is-loaded) { opacity: 0; }
+
+@media (max-height: 690px) {
+    #d6k-stage2-overlay { overflow-y: auto; }
+    .d6k-top-bar { top: max(10px, env(safe-area-inset-top)); }
+    .d6k-center { position: relative; min-height: 100%; padding: 70px 12px 24px; }
+    .d6k-bottom { display: none; }
+}
 @starting-style {
+    #d6k-stage, #d6k-stage2-overlay.is-visible { opacity: 0; }
     #d6k-letter-overlay.is-open { opacity: 0; }
     #d6k-letter-overlay.is-open .d6k-letter-line { opacity: .72; transform: translateY(3px); }
 }

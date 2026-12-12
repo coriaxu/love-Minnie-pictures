@@ -16,13 +16,17 @@
 (() => {
     const $ = (id) => document.getElementById(id);
     const params = new URLSearchParams(window.location.search);
-    const { preference = matchMedia('(prefers-reduced-motion: reduce)'), enter = () => {} } = window.LoveMotion || {};
+    const {
+        preference = matchMedia('(prefers-reduced-motion: reduce)'),
+        play, rhythm = { feedback: 160 }, enter = () => {}, settle = () => {}, stop = () => {}
+    } = window.LoveMotion || {};
     const reduceMotion = () => preference.matches;
 
     // ============================================================
     // DOM
     // ============================================================
     const bgBlur = $('bg-blur');
+    const detailWash = $('detail-wash');
     const heroEl = $('today-hero');
     const emptyState = $('empty-state');
 
@@ -105,10 +109,19 @@
     const thumbSrc = (item) => `images/thumbs/${item.filename}`;
     document.addEventListener('error', (e) => {
         const img = e.target;
-        if (!(img instanceof HTMLImageElement) || !img.dataset.full) return;
+        if (!(img instanceof HTMLImageElement)) return;
+        if (!img.dataset.full) {
+            if (img.classList.contains('cor-img')) img.classList.add('has-failed');
+            return;
+        }
         const full = img.dataset.full;
         img.removeAttribute('data-full');
         img.src = full;
+    }, true);
+
+    // 画历会整月替换，捕获加载事件只点亮已经就绪的那一格。
+    $('view-calendar').addEventListener('load', event => {
+        if (event.target instanceof HTMLImageElement) event.target.classList.add('is-loaded');
     }, true);
 
     // 画的宽高比：加载过一次就记在这台设备上（首页月洞窗也会记），
@@ -164,91 +177,24 @@
     // ============================================================
     // 背景：今天那幅画的色调
     // ============================================================
-    const bgToneCache = new Map();
-    let bgToneRequestId = 0;
-    let baseTint = null;
-    const toneCanvas = document.createElement('canvas');
-    const toneCtx = toneCanvas.getContext('2d', { willReadFrequently: true });
     const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
-    const parseHexColor = (value) => {
-        if (!value) return null;
-        const hex = value.trim();
-        if (!/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex)) return null;
-        const normalized = hex.length === 4 ? `#${hex[1]}${hex[1]}${hex[2]}${hex[2]}${hex[3]}${hex[3]}` : hex;
-        const int = Number.parseInt(normalized.slice(1), 16);
-        return { r: (int >> 16) & 255, g: (int >> 8) & 255, b: int & 255 };
-    };
-    const mixColor = (a, b, ratio) => ({
-        r: Math.round(a.r * (1 - ratio) + b.r * ratio),
-        g: Math.round(a.g * (1 - ratio) + b.g * ratio),
-        b: Math.round(a.b * (1 - ratio) + b.b * ratio)
-    });
-    const toRgba = (color, alpha) => `rgba(${color.r}, ${color.g}, ${color.b}, ${clamp(alpha, 0, 1)})`;
-    const getBaseTint = () => {
-        if (!baseTint) {
-            const cssValue = getComputedStyle(document.documentElement).getPropertyValue('--bg-color');
-            baseTint = parseHexColor(cssValue) || { r: 21, g: 13, b: 33 };
+    // 只从已加载的画取一小块色彩缩样。用两层交接，不重复下载、不模糊整张原图。
+    function paintWash(layer, image) {
+        if (!image.naturalWidth || layer.dataset.src === image.src) return;
+        if (!layer.childElementCount) {
+            for (let i = 0; i < 2; i++) {
+                const canvas = document.createElement('canvas');
+                canvas.width = canvas.height = 6;
+                layer.appendChild(canvas);
+            }
         }
-        return baseTint;
-    };
-    const setBgBlurOverlay = (tone) => {
-        if (!bgBlur || !tone) return;
-        const base = getBaseTint();
-        const toned = mixColor(tone, base, 0.55);
-        bgBlur.style.setProperty(
-            '--bg-blur-overlay',
-            `radial-gradient(circle at 20% 20%, ${toRgba(toned, 0.45)} 0%, ${toRgba(toned, 0.25)} 45%, ${toRgba(base, 0.9)} 78%)`
-        );
-    };
-    const extractToneFromImage = (img) => {
-        if (!toneCtx) return null;
-        const size = 40;
-        toneCanvas.width = size;
-        toneCanvas.height = size;
-        toneCtx.clearRect(0, 0, size, size);
-        toneCtx.drawImage(img, 0, 0, size, size);
-        const { data } = toneCtx.getImageData(0, 0, size, size);
-        let r = 0;
-        let g = 0;
-        let b = 0;
-        let total = 0;
-        for (let i = 0; i < data.length; i += 4) {
-            if (data[i + 3] < 40) continue;
-            const red = data[i];
-            const green = data[i + 1];
-            const blue = data[i + 2];
-            const luma = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-            const saturation = (Math.max(red, green, blue) - Math.min(red, green, blue)) / 255;
-            const weight = Math.max(0.1, 1 - Math.abs(luma - 128) / 128) * (0.4 + saturation);
-            r += red * weight;
-            g += green * weight;
-            b += blue * weight;
-            total += weight;
-        }
-        return total ? { r: Math.round(r / total), g: Math.round(g / total), b: Math.round(b / total) } : null;
-    };
-    function applyImageTone(filename) {
-        if (!bgBlur || !filename) return;
-        bgBlur.style.setProperty('--bg-blur-image', `url('../images/${filename}')`);
-        const requestId = ++bgToneRequestId;
-        const cached = bgToneCache.get(filename);
-        if (cached) {
-            setBgBlurOverlay(cached);
-            return;
-        }
-        const img = new Image();
-        img.decoding = 'async';
-        img.src = `images/${filename}`;
-        img.onload = () => {
-            if (requestId !== bgToneRequestId) return;
-            const tone = extractToneFromImage(img);
-            if (tone) bgToneCache.set(filename, tone);
-            setBgBlurOverlay(tone || getBaseTint());
-        };
-        img.onerror = () => {
-            if (requestId === bgToneRequestId) setBgBlurOverlay(getBaseTint());
-        };
+        const front = layer.classList.contains('show-top');
+        const ctx = layer.children[front ? 0 : 1].getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(image, 0, 0, 6, 6);
+        layer.dataset.src = image.src;
+        layer.classList.toggle('show-top', !front);
     }
 
     // ============================================================
@@ -301,6 +247,7 @@
     function applySeason(choice, { persist = true } = {}) {
         seasonChoice = SEASON_CHOICES.includes(choice) ? choice : 'auto';
         const theme = seasonChoice === 'auto' ? getSeasonalTheme() : seasonChoice;
+        const changed = document.documentElement.dataset.theme !== theme;
         document.documentElement.dataset.theme = theme;
         if (persist) {
             try {
@@ -312,24 +259,26 @@
         }
         const s = SEASONS[theme];
         const icon = seasonBtn.querySelector('use');
-        if (persist && icon.getAttribute('href') !== `#i-${theme}`) enter(icon.parentElement, 0, 2);
+        if (persist && changed) {
+            enter(icon.parentElement, 0, 2);
+            enter($('season-label'), 0, 2);
+            if (currentView === 'calendar') enter(calGrid.querySelector('.is-today .cal-win'));
+        }
         icon.setAttribute('href', `#i-${theme}`);
         $('season-label').textContent = `${s.name} · ${s.flower}`;
         seasonBtn.setAttribute('aria-label', `季节：${s.name}，${s.flower}。点开换季节`);
         seasonOptions.querySelectorAll('.season-opt').forEach((btn) => {
             btn.setAttribute('aria-checked', String(btn.dataset.season === seasonChoice));
         });
-        baseTint = null;
-        const item = dataByDate[formatDateISO(selectedDate)];
-        if (item) applyImageTone(item.filename);
     }
 
     let seasonReturnFocus = null;
     let seasonDismiss = 0;
     function openSeasonSheet() {
-        seasonReturnFocus = document.activeElement;
+        seasonReturnFocus = seasonBtn;
         clearTimeout(seasonDismiss);
         seasonSheet.inert = false;
+        document.body.classList.add('choosing-season');
         seasonSheet.classList.add('open');
         seasonSheet.setAttribute('aria-hidden', 'false');
         seasonOverlay.classList.add('show');
@@ -342,6 +291,7 @@
         clearTimeout(seasonDismiss);
         (seasonReturnFocus?.isConnected ? seasonReturnFocus : seasonBtn).focus({ preventScroll: true });
         seasonSheet.inert = true;
+        document.body.classList.remove('choosing-season');
         seasonSheet.classList.remove('open');
         seasonSheet.setAttribute('aria-hidden', 'true');
         seasonOverlay.classList.remove('show');
@@ -357,12 +307,23 @@
         applySeason(btn.dataset.season);
         clearTimeout(seasonDismiss);
         if (reduceMotion()) closeSeasonSheet();
-        else seasonDismiss = setTimeout(closeSeasonSheet, 160);
+        else seasonDismiss = setTimeout(closeSeasonSheet, rhythm.feedback);
     });
     seasonSheet.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
             e.preventDefault();
             closeSeasonSheet();
+            return;
+        }
+        if (e.target.matches('.season-opt') && ['ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Home','End'].includes(e.key)) {
+            e.preventDefault();
+            clearTimeout(seasonDismiss);
+            const options = [...seasonOptions.children];
+            const step = ['ArrowUp','ArrowLeft'].includes(e.key) ? -1 : 1;
+            const next = e.key === 'Home' ? 0 : e.key === 'End' ? options.length - 1 :
+                (options.indexOf(e.target) + step + options.length) % options.length;
+            options[next].focus();
+            applySeason(options[next].dataset.season);
             return;
         }
         if (e.key === 'Tab') {
@@ -656,6 +617,13 @@
         }
     }
 
+    let heroTimer;
+    function setHeroLoading(busy) {
+        clearTimeout(heroTimer);
+        const notice = $('hero-loading');
+        if (!busy) notice.hidden = true;
+        else heroTimer = setTimeout(() => { notice.hidden = false; }, rhythm.feedback);
+    }
     let heroEntered = false;
     function renderTodayHero(item = galleryData.at(-1), asToday = false) {
         if (!item) {
@@ -690,7 +658,7 @@
         const img = $('today-hero-img');
         heroEl.dataset.file = item.filename;
         // 第一次打开：画先藏在暗处，下载好了再揭开（入场编排见 style.css"今日画信入场"）
-        const entering = !heroEntered && !reduceMotion();
+        const entering = !heroEntered && !reduceMotion() && currentView === 'today';
         img.dataset.date = item.date;
         const unveil = () => {
             if (!img.classList.contains('is-veiled')) return;
@@ -701,6 +669,8 @@
         };
         if (entering) img.classList.add('is-veiled');
         img.onload = () => {
+            setHeroLoading(false);
+            paintWash(bgBlur, img);
             img.setAttribute('aria-busy', 'false');
             rememberRatio(item.filename, img);
             layoutHero();
@@ -708,7 +678,10 @@
         };
         imageRetry(img, $('hero-retry'), fullSrc(item));
         img.src = fullSrc(item);
-        if (img.complete && img.naturalWidth) unveil();
+        if (img.complete && img.naturalWidth) {
+            paintWash(bgBlur, img);
+            unveil();
+        } else setHeroLoading(true);
         img.alt = getArtworkLabel(item);
         $('today-hero-art').setAttribute('aria-label', `看大图：${label}的画，${img.alt}`);
         heroEl.setAttribute('aria-label', `${label}的画信`);
@@ -721,10 +694,7 @@
         layoutHero();
         if (entering) {
             heroEntered = true;
-            heroEl.classList.add('is-entering');
-            heroEl.querySelector('.hero-letter-col').addEventListener('animationend', event => {
-                if (event.target === event.currentTarget) heroEl.classList.remove('is-entering');
-            }, { once: true });
+            enter(heroEl.querySelector('.hero-letter-col'), 0, 6, 'enter');
         }
         return item;
     }
@@ -739,8 +709,10 @@
 
     function imageRetry(img, button, src) {
         button.hidden = true;
+        img.setAttribute('aria-busy', 'true');
         img.onerror = () => {
             if (img === detailImage && !pendingDate) setLoading(false);
+            if (img !== detailImage) setHeroLoading(false);
             img.classList.remove('is-veiled');
             img.classList.add('has-failed');
             img.setAttribute('aria-busy', 'false');
@@ -752,6 +724,7 @@
             img.classList.remove('has-failed');
             img.setAttribute('aria-busy', 'true');
             if (img === detailImage) setLoading(true);
+            else setHeroLoading(true);
             img.src = src;
         };
     }
@@ -844,7 +817,9 @@
         const flush = () => {
             frame = 0;
             const fixedWidth = isMobileLayout();
-            const anchor = fixedWidth || rangeHeld ? null : corridorItems[corridorIndexAt(corridorScroll.scrollLeft)];
+            const left = corridorScroll.scrollLeft;
+            const atEnd = !fixedWidth && left > 0 && left >= corridorMax() - 1;
+            const anchor = fixedWidth || rangeHeld || atEnd ? null : corridorItems[corridorIndexAt(left)];
             const before = anchor?.offsetLeft;
             for (const img of pending) {
                 const card = img.closest('.cor-item');
@@ -854,9 +829,14 @@
                 img.classList.add('is-loaded');
             }
             pending.clear();
-            if (anchor) corridorScroll.scrollLeft += anchor.offsetLeft - before;
-            // 手机每封占固定宽度。缩略图只改变画框高度，进度标记仍在原处。
-            if (!fixedWidth) scheduleCorridorMarks();
+            // 竖画加载会改变整条长廊的宽度。拖动时跟手，已经走到底就留在第一封。
+            if (!fixedWidth && currentView === 'corridor') {
+                if (rangeHeld) corridorScroll.scrollLeft = corridorRange.valueAsNumber / 1000 * corridorMax();
+                else if (atEnd) corridorScroll.scrollLeft = corridorMax();
+                else if (anchor && anchor.offsetLeft !== before) corridorScroll.scrollLeft = left + anchor.offsetLeft - before;
+                syncCorridor();
+                scheduleCorridorMarks();
+            }
             scheduleSharpArt();
         };
         const ready = img => {
@@ -866,11 +846,13 @@
         };
         const intersection = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
             for (const entry of entries) {
+                entry.target.classList.toggle('in-view', entry.intersectionRatio >= .5);
                 if (entry.isIntersecting) visibleCards.add(entry.target);
                 else visibleCards.delete(entry.target);
             }
             scheduleSharpArt();
-        }, { root: corridorScroll }) : null;
+        }, { root: corridorScroll, threshold: [0, .5] }) : null;
+        corridorScroll.classList.toggle('observed', !!intersection);
         corridorItems.forEach(card => {
             const img = card.querySelector('img');
             img.addEventListener('load', () => ready(img));
@@ -937,7 +919,8 @@
     function scrollCorridorTo(el, smooth = true) {
         if (!el) return;
         const left = clamp(corridorTarget(el), 0, corridorMax());
-        const far = Math.abs(left - corridorScroll.scrollLeft) > corridorScroll.clientWidth * 1.5;
+        const previousLeft = corridorScroll.scrollLeft;
+        const far = Math.abs(left - previousLeft) > corridorScroll.clientWidth * 1.5;
         if (!smooth || reduceMotion()) {
             corridorScroll.scrollLeft = left;
             return;
@@ -947,7 +930,7 @@
             return;
         }
         corridorScroll.scrollTo({ left, behavior: 'instant' });
-        enter(corridorScroll);
+        enter(corridorScroll, Math.sign(left - previousLeft) * 10);
     }
 
     // 进度条上方的小标记：生日、纪念日；点一下走到那一天
@@ -1003,12 +986,16 @@
     function syncCorridor() {
         const max = corridorMax();
         const left = corridorScroll.scrollLeft;
-        corridorRange.value = max ? String(Math.round((left / max) * 1000)) : '0';
+        if (!rangeHeld) corridorRange.valueAsNumber = max ? Math.round(left / max * 1000) : 0;
         // 当前走到了哪个月：看视野左边三分之一处是哪一幅（手机上竖排月份是隐藏的，所以按画算）
         const probe = left + corridorScroll.clientWidth * (isMobileLayout() ? 0.5 : 0.35);
-        const here = corridorItems[corridorIndexAt(probe)];
+        const here = left <= 1 ? corridorItems[0] : left >= max - 1 ? corridorItems.at(-1) : corridorItems[corridorIndexAt(probe)];
         const active = here ? here.dataset.date.slice(0, 7) : null;
-        if (here) corridorRange.setAttribute('aria-valuetext', here.dataset.date);
+        if (here && corridorRange.getAttribute('aria-valuetext') !== here.dataset.date) {
+            corridorRange.setAttribute('aria-valuetext', here.dataset.date);
+            $('corridor-readout').textContent = here.dataset.date.replaceAll('-', '.');
+        }
+        if (rangeHeld || document.activeElement === corridorRange) $('corridor-readout').style.setProperty('--position', corridorRange.value / 10 + '%');
         if (active === activeMonth) return;
         activeMonth = active;
         corridorMonths.querySelectorAll('.month-chip').forEach((chip) => {
@@ -1039,11 +1026,14 @@
 
     corridorRange.addEventListener('pointerdown', () => {
         rangeHeld = true;
+        $('corridor-readout').style.setProperty('--position', corridorRange.value / 10 + '%');
+        corridorRange.classList.add('is-held');
         corridorScroll.classList.add('is-scrubbing');
     });
     const releaseRange = () => {
         if (!rangeHeld) return;
         rangeHeld = false;
+        corridorRange.classList.remove('is-held');
         corridorScroll.classList.remove('is-scrubbing');
         scheduleSharpArt();
     };
@@ -1051,7 +1041,7 @@
     window.addEventListener('pointercancel', releaseRange);
     window.addEventListener('blur', releaseRange);
     corridorRange.addEventListener('input', () => {
-        corridorScroll.scrollLeft = (Number(corridorRange.value) / 1000) * corridorMax();
+        corridorScroll.scrollLeft = corridorRange.valueAsNumber / 1000 * corridorMax();
     });
 
     // 桌面：竖着滚的滚轮沿长廊横着走；走到头再交还给页面
@@ -1192,9 +1182,13 @@
         if (monthKey(next) < firstMonthKey() || monthKey(next) > monthKey(getToday())) return;
         calMonth = next;
         renderCalendar();
-        enter(calGrid, offset * 8);
-        enter($('cal-month'), offset * 4);
+        enter(calGrid, offset * 12);
+        enter($('cal-month'), offset * 5);
+        enter($('cal-en'), offset * 4);
         enter($('cal-count'));
+        enter($('cal-special'), offset * 5);
+        enter($('cal-prev-label'));
+        enter($('cal-next-label'));
     }
 
     calPrev.addEventListener('click', () => shiftCalendar(-1));
@@ -1241,6 +1235,17 @@
         return VIEWS.includes(name) ? name : 'today';
     };
 
+    // 同一枚金色标记跟随当前页。键盘、触屏和浏览器前进后退走同一路径。
+    function alignNav(immediate = false) {
+        const current = document.querySelector(isMobileLayout() ? '.nav-item.active' : '.lm-tab.is-active');
+        if (!current) return;
+        const cursor = current.parentElement.querySelector('.nav-cursor');
+        cursor.style.transform = 'translateX(' + (current.offsetLeft + current.offsetWidth / 2) + 'px)';
+        const first = !cursor.classList.contains('is-placed');
+        cursor.classList.add('is-placed');
+        if (first || immediate) cursor.getAnimations().forEach(a => a.finish());
+    }
+    document.fonts?.ready.then(() => alignNav(true));
     function setView(view, { scroll = true } = {}) {
         currentView = view;
         document.body.dataset.view = view;
@@ -1254,6 +1259,7 @@
             if (on) el.setAttribute('aria-current', 'page');
             else el.removeAttribute('aria-current');
         });
+        alignNav();
         if (VIEW_TITLES[view]) document.title = VIEW_TITLES[view];
         if (dataReady) {
             if (view === 'today') layoutHero();
@@ -1269,7 +1275,10 @@
                 else document.title = `Love Minnie · 画历 · ${calMonth.getFullYear()}年${calMonth.getMonth() + 1}月`;
             }
         }
-        if (scroll) window.scrollTo({ top: 0, behavior: 'instant' });
+        if (scroll) {
+            window.scrollTo({ top: 0, behavior: 'instant' });
+            $('lm-toast').classList.remove('show');
+        }
     }
 
     window.addEventListener('hashchange', () => {
@@ -1278,9 +1287,9 @@
         closeSeasonSheet();
         const next = viewFromHash();
         if (next === currentView) return;
-        const direction = Math.sign(VIEWS.indexOf(next) - VIEWS.indexOf(currentView));
+        // 方向由导航标记交代，整页平移会让快速连点的按钮也跟着走。
         setView(next);
-        enter($(`view-${next}`), direction * 6);
+        enter($(`view-${next}`));
     });
 
     // ============================================================
@@ -1294,6 +1303,7 @@
         const selectedIndex = dataByDate[selectedKey]?.index ?? 0;
 
         let month = '';
+        const strip = document.createDocumentFragment();
         galleryData.forEach((item, index) => {
             const thumb = document.createElement('button');
             thumb.type = 'button';
@@ -1320,13 +1330,10 @@
             thumb.appendChild(frame);
             thumb.insertAdjacentHTML('beforeend', label);
             thumb.setAttribute('aria-label', getArtworkLabel(item));
-            thumb.addEventListener('click', () => {
-                if (detailModal.classList.contains('open')) swapLetter(item);
-                else selectDate(item.dateObj);
-            });
             if (item.date === selectedKey) thumb.classList.add('selected');
-            timelineContainer.appendChild(thumb);
+            strip.appendChild(thumb);
         });
+        timelineContainer.appendChild(strip);
     }
 
     // 把当前这一封挪到胶卷条正中（第一次打开看画时直接到位，之后平滑地走过去）
@@ -1334,9 +1341,14 @@
         const thumb = timelineContainer.querySelector('.timeline-thumb.selected');
         if (!thumb) return;
         const left = thumb.offsetLeft - (timelineContainer.clientWidth - thumb.offsetWidth) / 2;
-        timelineContainer.scrollTo({ left: Math.max(0, left), behavior: smooth && !reduceMotion() ? 'smooth' : 'auto' });
+        const near = Math.abs(timelineContainer.scrollLeft - left) <= timelineContainer.clientWidth;
+        timelineContainer.scrollTo({ left: Math.max(0, left), behavior: smooth && near && !reduceMotion() ? 'smooth' : 'instant' });
     }
 
+    timelineContainer.addEventListener('click', event => {
+        const thumb = event.target.closest('.timeline-thumb');
+        if (thumb && detailModal.classList.contains('open')) swapLetter(dataByDate[thumb.dataset.date]);
+    });
     $('timeline-prev').addEventListener('click', () => timelineContainer.scrollBy({ left: -200, behavior: reduceMotion() ? 'auto' : 'smooth' }));
     $('timeline-next').addEventListener('click', () => timelineContainer.scrollBy({ left: 200, behavior: reduceMotion() ? 'auto' : 'smooth' }));
 
@@ -1348,8 +1360,6 @@
         if (thumb) {
             thumb.classList.add('selected');
         }
-        const item = dataByDate[dateStr];
-        if (item) applyImageTone(item.filename);
     }
 
     // ============================================================
@@ -1371,21 +1381,24 @@
     // 手机上第一次看画时提示一次可以左右滑
     const SWIPE_HINT_KEY = 'love-minnie-swipe-hint-v1';
     let swipeHintShown = false;
-    function maybeShowSwipeHint() {
-        if (preview || swipeHintShown || !isMobileLayout()) return;
+    let hintTimer;
+    const hint = $('detail-hint');
+    function showHint(message, duration = 1600) {
+        clearTimeout(hintTimer);
+        if (message) hint.textContent = message;
+        hint.setAttribute('aria-hidden', String(!message));
+        hint.classList.toggle('is-visible', !!message);
+        if (message) hintTimer = setTimeout(() => showHint(), duration);
+    }
+    function maybeShowSwipeHint(item) {
+        if (preview || swipeHintShown || !hiddenTimeline.matches || galleryData.length < 2) return;
         swipeHintShown = true;
-        let seen = false;
         try {
-            seen = localStorage.getItem(SWIPE_HINT_KEY) === '1';
+            if (localStorage.getItem(SWIPE_HINT_KEY) === '1') return;
             localStorage.setItem(SWIPE_HINT_KEY, '1');
-        } catch (err) {
-            seen = false;
-        }
-        if (seen) return;
-        const hint = $('detail-hint');
-        if (!hint) return;
-        hint.classList.add('is-visible');
-        setTimeout(() => hint.classList.remove('is-visible'), 2800);
+        } catch { /* 隐私模式只在本页提示一次。 */ }
+        showHint(item.index === 0 ? '向左滑，看后一封' :
+            item.index === galleryData.length - 1 ? '向右滑，看前一封' : '左右滑动，翻看画信', 2600);
     }
 
     function getDetailFocusable() {
@@ -1451,6 +1464,7 @@
         detailDialog?.classList.toggle('is-landscape', hinted >= 1 / 1.05);
         detailImage.onload = () => {
             if (!pendingDate) setLoading(false);
+            paintWash(detailWash, detailImage);
             detailImage.setAttribute('aria-busy', 'false');
             rememberRatio(item.filename, detailImage);
             updateDetailOrientation();
@@ -1459,9 +1473,6 @@
         detailImage.src = fullSrc(item);
         setLoading(!detailImage.complete);
         detailImage.alt = getArtworkLabel(item);
-        // 看画的同图氛围底：铺满整个屏幕
-        detailModal.style.setProperty('--detail-bg', `url("${detailImage.src}")`);
-
         // 展签：日期 → 第几天、第几封 → 今日份爱你 → 主题 → 落款
         const d = item.dateObj;
         detailDate.innerHTML =
@@ -1489,17 +1500,21 @@
         document.body.classList.add('modal-open');
         if (!lastDetailFocus) lastDetailFocus = document.activeElement;
         if (!wasOpen) {
+            $('lm-toast').classList.remove('show');
             detailClose?.focus({ preventScroll: true });
             setBackgroundInert(true);
         }
-        if (detailImage.complete) updateDetailOrientation();
+        if (detailImage.complete && detailImage.naturalWidth) {
+            paintWash(detailWash, detailImage);
+            updateDetailOrientation();
+        }
         else fitDetailTitle();
         // 窄屏和手机横屏都不显示胶卷条，避免加载屏幕上看不到的图片。
         if (!hiddenTimeline.matches) {
             renderTimeline();
             centerTimeline(wasOpen);
         }
-        maybeShowSwipeHint();
+        if (!wasOpen) maybeShowSwipeHint(item);
     }
 
     // 前一封 / 后一封的日期标在看画的展签上方（桌面）
@@ -1512,7 +1527,11 @@
         [[pagerPrev, galleryData[index - 1]?.date, '前一封'], [pagerNext, galleryData[index + 1]?.date, '后一封']].forEach(([btn, iso, word]) => {
             if (!btn) return;
             btn.disabled = !iso;
-            btn.querySelector('.num').textContent = label(iso);
+            const num = btn.querySelector('.num');
+            if (num.textContent !== label(iso)) {
+                num.textContent = label(iso);
+                if (iso && detailModal.classList.contains('open')) enter(num);
+            }
             btn.setAttribute('aria-label', iso ? `${word}：${+iso.slice(5, 7)}月${+iso.slice(8, 10)}日` : `没有${word}了`);
         });
     }
@@ -1566,7 +1585,9 @@
             detailModal.setAttribute('aria-hidden', 'true');
         };
         discardSwap();
+        clearDeparture();
         resetDrag();
+        showHint();
         if (animate) morphArt(detailImage, finish, () => landing);
         else finish();
     }
@@ -1587,7 +1608,14 @@
     function setLoading(busy) {
         clearTimeout(loadingTimer);
         detailMediaEl.setAttribute('aria-busy', String(busy));
-        if (busy) loadingTimer = setTimeout(() => { $('detail-loading').hidden = false; }, 160);
+        if (busy) loadingTimer = setTimeout(() => {
+            // 慢图不让上一张悬在半空。保留可读的旧信，说明正在等哪一封。
+            if (!swipe) resetDrag();
+            const next = dataByDate[pendingDate]?.dateObj;
+            const notice = $('detail-loading');
+            notice.textContent = next ? '正在打开' + (next.getMonth() + 1) + '月' + next.getDate() + '日的画…' : '正在打开画作…';
+            notice.hidden = false;
+        }, rhythm.feedback);
         else $('detail-loading').hidden = true;
     }
     function discardSwap() {
@@ -1595,9 +1623,40 @@
         pendingDate = null;
         setLoading(false);
     }
+    const side = detailModal.querySelector('.detail-side');
+    let departure;
+    function clearDeparture() {
+        if (!departure) return;
+        stop(departure);
+        departure.remove();
+        departure = null;
+    }
+
+    // 只保留正在离场的那一张，按松手瞬间的屏幕坐标接力。不会复制整页或整条胶卷。
+    function leaveArt(direction, dragged) {
+        clearDeparture();
+        if (!play || reduceMotion() || !detailImage.naturalWidth) return;
+        const r = detailImage.getBoundingClientRect();
+        const copy = document.createElement('img');
+        copy.className = 'detail-departure';
+        copy.alt = '';
+        copy.src = detailImage.currentSrc || detailImage.src;
+        Object.assign(copy.style, { top: r.top + 'px', left: r.left + 'px', width: r.width + 'px', height: r.height + 'px' });
+        detailModal.appendChild(copy);
+        departure = copy;
+        const distance = dragged ? (direction > 0 ? r.right : innerWidth - r.left) : 14;
+        const fade = play(copy, [
+            { opacity: 1, translate: '0px' },
+            { opacity: 0, translate: -direction * distance + 'px' }
+        ], dragged ? 'enter' : 'feedback');
+        if (!fade) return clearDeparture();
+        fade.finished.catch(() => {}).then(() => { if (departure === copy) clearDeparture(); });
+    }
+
     function swapLetter(item, direction, remainingX) {
         if (!item || !detailModal.classList.contains('open')) return;
         cancelMorph();
+        showHint();
         if (remainingX === undefined) resetDrag();
         const displayed = detailImage.dataset.date;
         discardSwap();
@@ -1611,20 +1670,30 @@
         img.src = fullSrc(item);
         const commit = () => {
             if (revision !== swapRevision || !detailModal.classList.contains('open')) return;
+            const dragged = remainingX !== undefined && detailMediaEl.classList.contains('is-dragging') && !reduceMotion();
+            const step = direction ?? Math.sign(item.date.localeCompare(displayed));
+            const before = side.getBoundingClientRect();
+            const adjacent = dragged && neighbour.classList.contains('is-loaded') ? neighbour.getBoundingClientRect() : null;
+            leaveArt(step, dragged);
             discardSwap();
             openItem(item);
-            if (!swipe && remainingX !== undefined && !reduceMotion()) {
-                // 新画接在手指放开时邻幅已到的位置，再走完余下的距离。
-                detailMediaEl.classList.add('is-dragging');
-                detailMediaEl.style.transform = `translateX(${remainingX}px)`;
-                getComputedStyle(detailMediaEl).transform;
-                resetDrag();
-            } else if (!swipe) {
-                resetDrag();
-                enter(detailImage, (direction ?? Math.sign(item.date.localeCompare(displayed))) * 10);
+            if (dragged) {
+                // 邻幅随手移动后已经露出一截，直接沿剩余距离到位。
+                detailMediaEl.style.transform = 'translateX(' + remainingX + 'px)';
+                const current = detailImage.getBoundingClientRect();
+                if (adjacent) {
+                    const dy = adjacent.top + adjacent.height / 2 - current.top - current.height / 2;
+                    detailMediaEl.style.transform = 'translate(' + remainingX + 'px,' + dy + 'px)';
+                    getComputedStyle(detailMediaEl).transform;
+                }
+            } else {
+                play?.(detailImage, [{ opacity: .15, translate: step * 14 + 'px' }, { opacity: 1, translate: '0px' }]);
             }
-            enter($('detail-date'));
-            enter(detailTitle, 0, 3);
+            resetDrag();
+            settle(side, before);
+            enter($('detail-date').parentElement, step * 5);
+            enter(detailModal.querySelector('.detail-letter-wrap'), step * 6);
+            enter($('detail-postmark'));
         };
         if (img.decode) img.decode().then(commit, commit);
         else if (img.complete) commit();
@@ -1639,10 +1708,16 @@
     // 手指移动时只动当前画面。竖向滚动和双指缩放由浏览器处理。
     let swipe = null;
     function resetDrag() {
+        const returning = swipe?.horizontal && !reduceMotion();
         swipe = null;
-        neighbour.hidden = true;
         detailMediaEl.classList.remove('is-dragging');
         detailMediaEl.style.removeProperty('transform');
+        if (!returning) neighbour.hidden = true;
+        else {
+            Promise.allSettled(detailMediaEl.getAnimations().map(a => a.finished)).then(() => {
+                if (!swipe && !pendingDate) neighbour.hidden = true;
+            });
+        }
     }
     detailModal.addEventListener('pointerdown', e => {
         pressedBackdrop = e.target === detailModal;
@@ -1650,7 +1725,7 @@
         if (e.button !== 0 || e.pointerType === 'mouse' || e.target.closest('button,a')) return;
         const transform = getComputedStyle(detailMediaEl).transform;
         const startOffset = transform === 'none' ? 0 : new DOMMatrix(transform).m41;
-        const { index } = dataByDate[pendingDate || detailImage.dataset.date];
+        const { index } = dataByDate[detailImage.dataset.date];
         swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, index, step: innerWidth, startOffset, horizontal: false };
     });
     detailModal.addEventListener('pointermove', e => {
@@ -1661,11 +1736,19 @@
             if (Math.max(Math.abs(dx), Math.abs(dy)) < 5) return;
             if (Math.abs(dx) < Math.abs(dy) * 1.2) { resetDrag(); return; }
             swipe.horizontal = true;
+            showHint();
+            if (pendingDate) {
+                discardSwap();
+                updatePager(galleryData[swipe.index]);
+            }
+            clearDeparture();
+            cancelMorph();
+            pressedBackdrop = false;
             detailModal.setPointerCapture(e.pointerId);
             detailMediaEl.classList.add('is-dragging');
         }
         if (reduceMotion()) return;
-        const direction = dx > 0 ? -1 : 1;
+        const direction = swipe.startOffset + dx > 0 ? -1 : 1;
         const adjacent = galleryData[swipe.index + direction];
         const moved = clamp(swipe.startOffset + dx * (adjacent ? 1 : .18), -swipe.step, swipe.step);
         detailMediaEl.style.transform = `translateX(${moved}px)`;
@@ -1685,7 +1768,9 @@
         const dx = e.clientX - swipe.x;
         const direction = dx > 0 ? -1 : 1;
         const target = galleryData[swipe.index + direction];
-        if (!target || !swipe.horizontal || Math.abs(dx) < Math.min(56, innerWidth * .12)) {
+        const deliberate = swipe.horizontal && Math.abs(dx) >= Math.min(56, innerWidth * .12);
+        if (!target || !deliberate) {
+            if (!target && deliberate) showHint(direction > 0 ? '已经是最新一封' : '这是第一封画信');
             resetDrag();
             return;
         }
@@ -1695,19 +1780,30 @@
         swapLetter(target, direction, remaining);
     });
     detailModal.addEventListener('pointercancel', resetDrag);
+    window.addEventListener('blur', resetDrag);
+    window.addEventListener('pagehide', () => {
+        clearDeparture();
+        resetDrag();
+        cancelMorph(true);
+    });
     detailModal.addEventListener('lostpointercapture', e => {
         if (e.target === detailModal && swipe?.id === e.pointerId) resetDrag();
     });
     preference.addEventListener('change', () => {
+        clearDeparture();
         resetDrag();
         if (preference.matches) cancelMorph(true);
     });
 
     document.addEventListener('keydown', (e) => {
         if (document.body.classList.contains('d6k-active')) return;
-        if (morph && !detailModal.classList.contains('open') && e.key === 'Escape') {
-            cancelMorph();
-            return;
+        if (morph && !detailModal.classList.contains('open')) {
+            if (e.key === 'Escape') {
+                cancelMorph();
+                return;
+            }
+            // 首帧快照尚未拍完时，先完成打开动作，第一下翻页也算数。
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') cancelMorph(true);
         }
         if (detailModal.classList.contains('open')) {
             if (e.key === 'Tab') {
@@ -1756,6 +1852,10 @@
         if (resizeFrame) return;
         resizeFrame = requestAnimationFrame(() => {
             resizeFrame = 0;
+            clearDeparture();
+            cancelMorph(true);
+            if (swipe) resetDrag();
+            alignNav(true);
             if (currentView === 'today') layoutHero();
             if (currentView === 'corridor') {
                 scheduleCorridorMarks();
@@ -1798,7 +1898,7 @@
             $('catalog-message').textContent = '正在翻开画信…';
             retry.hidden = true;
             notice.hidden = false;
-        }, 160);
+        }, rhythm.feedback);
         notice.hidden = true;
         return loadGalleryData()
             .then((data) => {

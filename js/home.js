@@ -206,6 +206,7 @@
     let catalogState = 'loading';
     const retry = document.getElementById('home-retry');
     const failedCaption = document.getElementById('home-image-caption');
+    let dialAngle = 0;
     let offset = 0;              // 0 = 今天，往回数第几天
 
     const refreshRing = () => {
@@ -277,10 +278,12 @@
             if (token !== artToken) return;
             moon.classList.remove('has-art', 'is-swapping');
             moon.setAttribute('aria-busy', 'false');
-            failedCaption.textContent = entryFor(addDays(today, -offset))?.loveLetter || '';
+            failedCaption.textContent = entryFor(addDays(today, -offset))?.loveLetter || '这幅画暂时没能打开。';
+            status.textContent = '这封信的画没加载好。';
             failedCaption.hidden = !failedCaption.textContent;
             retry.textContent = '重新加载图片';
             retry.hidden = false;
+            enter(retry, 0, 3);
         };
         img.src = src;
     }
@@ -335,6 +338,8 @@
         const n = Math.max(1, daysBetween(START, d) + 1);
         const isToday = offset === 0;
         const entry = entryFor(d);
+        const oldStatus = status.textContent;
+        const oldLabel = ctaLabel.textContent;
         if (ringChanged !== false) refreshRing();
         showArt(entry ? `images/${entry.filename}` : null);
         renderStatus(entry, isToday);
@@ -368,6 +373,10 @@
         backBtns.forEach((btn) => { btn.hidden = isToday; });
         prevBtn.disabled = offset >= RING_DAYS - 1;
         nextBtn.disabled = isToday;
+        if (body.classList.contains('is-ready') && !body.classList.contains('is-turning')) {
+            if (oldStatus !== status.textContent) enter(status);
+            if (oldLabel !== label) enter(ctaLabel, 0, 2);
+        }
     }
 
     function select(k, { haptic = false } = {}) {
@@ -375,8 +384,24 @@
         if (next === offset) return;
         ringDots[offset].classList.remove('is-selected');
         ringDots[next].classList.add('is-selected');
+        const direction = Math.sign(next - offset);
+        const wasToday = offset === 0;
+        // 跨过零点时走较短的弧，不让光圈绕盘一周。
+        const delta = ((next - offset + RING_DAYS * 1.5) % RING_DAYS) - RING_DAYS / 2;
+        dialAngle -= delta * RING_STEP;
+        ringEl.style.setProperty('--dial-angle', dialAngle + 'deg');
+        if (hold) resetGesture();
         offset = next;
         render(false);
+        if (!body.classList.contains('is-turning')) {
+            enter(meta, 0, -direction * 4);
+            enter(letterNumEl);
+            enter(moonNameEl);
+            if (wasToday || !offset) {
+                enter(document.querySelector('.home-dial-hint'));
+                enter(document.querySelector('.home-assist'));
+            }
+        }
         if (haptic && navigator.vibrate) navigator.vibrate(4);
     }
 
@@ -405,6 +430,7 @@
         } else {
             const src = artSrc;
             artSrc = null;
+            renderStatus(entryFor(addDays(today, -offset)), offset === 0);
             showArt(src);
         }
     });
@@ -639,39 +665,34 @@
     // ------------------------------------------------------------
     let hold = null;
     let suppressClick = false;
-    const setHold = (p) => disc.style.setProperty('--hold', p.toFixed(3));
+    disc.style.setProperty('--hold-time', HOLD_MS + 'ms');
 
     moon.addEventListener('pointerdown', (event) => {
-        if (preference.matches || !event.isPrimary || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
-        event.stopPropagation(); // 不让星盘把它当成转月轮
+        if (!event.isPrimary || event.button !== 0) return;
         suppressClick = false;
-        hold = { pointer: event.pointerId, start: performance.now(), raf: 0 };
-        try { moon.setPointerCapture(event.pointerId); } catch (err) { /* 老浏览器没有也能用 */ }
+        if (preference.matches || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.stopPropagation();
+        hold = { pointer: event.pointerId, x: event.clientX, y: event.clientY, start: performance.now() };
+        try { moon.setPointerCapture(event.pointerId); } catch { /* 仍可轻点拆信 */ }
         body.classList.add('is-holding');
-        const tick = (now) => {
-            if (!hold) return;
-            const p = Math.min(1, Math.max(0, now - hold.start) / HOLD_MS);
-            setHold(p);
-            if (p >= 1) {
-                hold = null;
-                suppressClick = true;
-                openLetter();
-                return;
-            }
-            hold.raf = requestAnimationFrame(tick);
-        };
-        hold.raf = requestAnimationFrame(tick);
+        hold.timer = setTimeout(() => {
+            if (!hold || document.hidden) return resetGesture();
+            hold = null;
+            suppressClick = true;
+            openLetter();
+        }, HOLD_MS);
     });
 
-    const endHold = (event) => {
+    function endHold(event) {
         if (!hold || (event && hold.pointer !== event.pointerId)) return;
-        cancelAnimationFrame(hold.raf);
-        const held = performance.now() - hold.start;
+        clearTimeout(hold.timer);
+        suppressClick = event?.type !== 'pointerup' || performance.now() - hold.start >= TAP_MS;
         hold = null;
         body.classList.remove('is-holding');
-        setHold(0); // 有过渡，雾慢慢回来
-        if (held >= TAP_MS) suppressClick = true; // 按了一会儿又松手：只是看看，不拆
-    };
+    }
+    moon.addEventListener('pointermove', event => {
+        if (hold && Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > 18) endHold(event);
+    });
     moon.addEventListener('pointerup', endHold);
     moon.addEventListener('pointercancel', endHold);
     moon.addEventListener('lostpointercapture', endHold);
@@ -679,7 +700,7 @@
     moon.addEventListener('contextmenu', (event) => event.preventDefault());
 
     moon.addEventListener('click', (event) => {
-        if (suppressClick) {
+        if (suppressClick && event.detail !== 0) {
             suppressClick = false;
             event.preventDefault();
             return;
@@ -691,11 +712,11 @@
     function resetGesture() {
         endHold();
         drag = null;
-        suppressClick = false;
         body.classList.remove('is-holding', 'is-turning');
-        setHold(0);
     }
     window.addEventListener('pagehide', resetGesture);
+    window.addEventListener('blur', resetGesture);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) resetGesture(); });
     preference.addEventListener('change', () => {
         body.classList.toggle('is-reduced', preference.matches);
         resetGesture();
@@ -712,17 +733,14 @@
             size: lastSize, base, ratio: dpr(),
             points: [...stars.map(([k, year]) => ({ ...dots[k], year })), { x: lastSize / 2, y: lastSize * (0.5 - RING_RADIUS / 100) }]
         });
-        import('./love-17.js?v=6').then(({ startConstellation }) => {
+        import('./love-17.js?v=7').then(({ startConstellation }) => {
             onDiscResize = startConstellation({
                 disc, years, iso: todayISO, geometry, preview: previewStars || params.has('date'),
                 greet(line) {
                     anniversaryGreeting = line;
                     if (offset !== 0 || catalogState !== 'ready') return;
-                    if (!preference.matches) status.classList.add('is-pending');
-                    setTimeout(() => {
-                        status.classList.remove('is-pending');
-                        if (offset === 0) renderStatus(entryFor(today), true);
-                    }, preference.matches ? 0 : 200);
+                    renderStatus(entryFor(today), true);
+                    enter(status);
                 }
             });
         }).catch(error => console.warn('星座连线暂时无法加载', error));

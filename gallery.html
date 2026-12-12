@@ -19,14 +19,14 @@
     <!-- 字体全部本地托管：手机不挂 VPN 也能打开。Bodoni Moda / Pinyon Script 的 @font-face 在 day-6000.css -->
     <link rel="preload" href="fonts/memorial/bodoni-moda-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="fonts/wenkai/lxgwwenkaiscreen.css">
-    <link rel="stylesheet" href="css/motion.css?v=1">
-    <link rel="stylesheet" href="css/style.css?v=12.8">
-    <link rel="stylesheet" href="css/day-6000.css?v=12.3">
+    <link rel="stylesheet" href="css/motion.css?v=2">
+    <link rel="stylesheet" href="css/style.css?v=12.9">
+    <link rel="stylesheet" href="css/day-6000.css?v=12.4">
     <!-- 画廊直接读取正式目录；从首页拆信时沿用刚读到的目录完成转场首帧。 -->
     <link id="gallery-catalog" rel="alternate" type="application/json" href="data.json">
     <script src="js/typeset.js?v=1.2" defer></script>
-    <script src="js/motion.js?v=1" defer></script>
-    <script src="js/script.js?v=13.9" defer blocking="render"></script>
+    <script src="js/motion.js?v=2" defer></script>
+    <script src="js/script.js?v=14.0" defer blocking="render"></script>
 </head>
 
 <body class="gallery-page" data-view="today">
@@ -54,18 +54,19 @@
     <!-- 氛围：紫夜光场 + 噪点 + 今天那幅画的色调 -->
     <div class="ambient-light"></div>
     <div class="noise-overlay"></div>
-    <div class="bg-blur" id="bg-blur"></div>
+    <div class="art-wash" id="bg-blur" aria-hidden="true"></div>
 
     <!-- ===================== 顶栏 ===================== -->
     <header class="lm-header">
         <a href="index.html" class="lm-mark" id="lm-home-link" aria-label="回首页">LOVE MINNIE</a>
         <nav class="lm-tabs" aria-label="画廊">
+            <span class="nav-cursor" aria-hidden="true"></span>
             <a href="#today" class="lm-tab" data-view="today">今日</a>
             <a href="#corridor" class="lm-tab" data-view="corridor">长廊</a>
             <a href="#calendar" class="lm-tab" data-view="calendar">画历</a>
         </nav>
         <div class="lm-header-end">
-            <button type="button" class="lm-season" id="season-btn" aria-haspopup="dialog" aria-controls="season-sheet">
+            <button type="button" aria-expanded="false" class="lm-season" id="season-btn" aria-haspopup="dialog" aria-controls="season-sheet">
                 <svg class="lm-season-flower" aria-hidden="true"><use href="#i-autumn" /></svg>
                 <span id="season-label">秋 · 桂</span>
             </button>
@@ -80,9 +81,11 @@
                  窄屏画在上、信在下。横图竖图同一套版式，只按画的比例分配空间 -->
             <section id="today-hero" class="today-hero" hidden aria-label="今日画信">
                 <div class="hero-stage">
+                    <span id="hero-loading" class="art-status" role="status" hidden>正在打开画作…</span>
                     <button type="button" class="hero-art" id="today-hero-art" aria-label="看大图">
                         <img id="today-hero-img" alt="今日画作" fetchpriority="high">
                     </button>
+                    <button type="button" id="hero-retry" class="art-status retry-link" hidden>画没加载好，点此重试</button>
                     <div class="hero-letter-col">
                         <article class="hero-letter">
                             <span class="hero-postmark" id="today-hero-postmark" aria-hidden="true"></span>
@@ -98,7 +101,6 @@
                                 <span class="lm-seal" id="today-hero-seal" role="img" aria-label="落款：浩">浩</span>
                             </div>
                         </article>
-                        <button type="button" id="hero-retry" class="retry-link" hidden>重新加载图片</button>
                         <div class="hero-actions">
                             <button type="button" class="hero-action" id="today-hero-open">
                                 <svg class="icon" aria-hidden="true"><use href="#i-expand" /></svg>
@@ -128,7 +130,7 @@
             <div class="view-head">
                 <div class="view-title-row">
                     <h1 class="view-title" id="corridor-title">长廊</h1>
-                    <p class="view-sub">沿着时间往回走，一步一天</p>
+                    <p class="view-sub">从最近一封，往回看</p>
                 </div>
                 <nav class="month-chips" id="corridor-months" aria-label="跳到某个月"></nav>
             </div>
@@ -137,10 +139,11 @@
                 <span class="corridor-end num" id="corridor-start"></span>
                 <div class="corridor-track">
                     <div class="corridor-marks" id="corridor-marks" aria-hidden="true"></div>
+                    <output class="corridor-readout num" id="corridor-readout" for="corridor-range" aria-hidden="true"></output>
                     <input type="range" class="corridor-range" id="corridor-range" min="0" max="1000" value="0" step="1" aria-label="在长廊里快速移动">
                 </div>
                 <span class="corridor-end num" id="corridor-end"></span>
-                <span class="corridor-hint" id="corridor-hint">滚轮或拖动，沿长廊往回走</span>
+                <span class="corridor-hint" id="corridor-hint">滚动画廊，或拖动滑块选日期</span>
             </div>
         </section>
 
@@ -161,7 +164,7 @@
                     </div>
                 </div>
                 <p class="cal-en" id="cal-en"></p>
-                <p class="cal-count" id="cal-count"></p>
+                <p class="cal-count" id="cal-count" aria-live="polite"></p>
                 <div class="cal-special" id="cal-special-wrap">
                     <p class="cal-special-title">这个月的特别日子</p>
                     <ul class="cal-special-list" id="cal-special"></ul>
@@ -183,6 +186,7 @@
     <!-- ===================== 手机底栏 ===================== -->
     <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="画廊">
         <div class="nav-items">
+            <span class="nav-cursor" aria-hidden="true"></span>
             <a class="nav-item" href="index.html" id="nav-home">
                 <svg class="icon" aria-hidden="true"><use href="#i-home" /></svg>
                 <span>首页</span>
@@ -219,7 +223,7 @@
         <div class="season-head">
             <div>
                 <h2 class="season-title" id="season-title">四季</h2>
-                <p class="season-sub">季节只换花，不换夜。默认跟着日期走。</p>
+                <p class="season-sub">选一种花和窗形，或让它们随季节变换。</p>
             </div>
             <button type="button" class="season-close" id="season-close" aria-label="关闭">
                 <svg class="icon" aria-hidden="true"><use href="#i-close" /></svg>
@@ -230,6 +234,7 @@
 
     <!-- ===================== 看画 ===================== -->
     <div id="detail-modal" class="detail-modal" role="dialog" aria-modal="true" aria-labelledby="detail-title" aria-hidden="true" inert>
+        <div id="detail-wash" class="art-wash" aria-hidden="true"></div>
         <!-- 关闭键挂在弹窗最外层：画和展签都有入场位移，挂在里面会被 transform 带着跑 -->
         <button id="detail-close" class="detail-close" type="button" aria-label="关闭">
             <svg class="icon" aria-hidden="true"><use href="#i-close" /></svg>
@@ -238,9 +243,9 @@
             <div class="detail-media">
                 <img id="detail-image" alt="" draggable="false">
                 <img id="detail-neighbour" aria-hidden="true" alt="" draggable="false" hidden>
-                <span class="detail-loading" id="detail-loading" role="status" hidden>正在展画…</span>
-                <button type="button" id="detail-retry" class="retry-link" hidden>重新加载图片</button>
-                <p class="detail-hint" id="detail-hint" aria-hidden="true">左右滑动，看前后几天</p>
+                <span class="art-status" id="detail-loading" role="status" hidden>正在打开画作…</span>
+                <button type="button" id="detail-retry" class="art-status retry-link" hidden>画没加载好，点此重试</button>
+                <p class="detail-hint" id="detail-hint" role="status"></p>
             </div>
             <aside class="detail-side">
                 <!-- 前一封 / 后一封（桌面；手机左右滑）。键盘 ← → 同样能翻 -->
@@ -258,7 +263,7 @@
                 <span class="detail-postmark" id="detail-postmark" aria-hidden="true"></span>
                 <div class="detail-header">
                     <div class="detail-meta">
-                        <div id="detail-date" class="detail-date"></div>
+                        <div id="detail-date" aria-live="polite" class="detail-date"></div>
                         <div id="detail-sub" class="detail-sub"></div>
                     </div>
                 </div>
@@ -281,9 +286,9 @@
     <div class="lm-toast" id="lm-toast" role="status" aria-live="polite"></div>
 
     <!-- ===================== SCRIPTS ===================== -->
-    <script src="js/day-6000.js?v=12.3" defer></script>
+    <script src="js/day-6000.js?v=12.4" defer></script>
     <!-- Anniversary Effects Engine -->
-    <script src="js/anniversary-effects.js?v=12.0" defer></script>
+    <script src="js/anniversary-effects.js?v=12.1" defer></script>
 </body>
 
 </html>

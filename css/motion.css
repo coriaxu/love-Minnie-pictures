@@ -4,13 +4,16 @@
     --lm-feedback: 160ms;
     --lm-enter: 220ms;
     --lm-travel: 340ms;
-    --lm-ease: cubic-bezier(.2, .72, .24, 1);
+    --lm-ease: cubic-bezier(.22, .74, .22, 1);
     --lm-in-out: cubic-bezier(.4, 0, .2, 1);
 }
 
 @media (prefers-reduced-motion: no-preference) {
     @view-transition { navigation: auto; }
 
+    :where(button, a[href]) {
+        transition: scale var(--lm-feedback) var(--lm-ease), opacity var(--lm-feedback) var(--lm-ease);
+    }
     :where(button:enabled, a[href]):active {
         scale: .975;
         transition-duration: var(--lm-press);
@@ -19,7 +22,9 @@
 }
 
 ::view-transition { pointer-events: none; }
-::view-transition-old(root) { animation: lm-leave var(--lm-feedback) ease-out both; }
+/* 两张页面快照同速交接，避免中间漏出一帧空底。 */
+::view-transition-old(root) { animation: lm-leave var(--lm-enter) var(--lm-ease) both; }
+::view-transition-old(root), ::view-transition-new(root) { mix-blend-mode: plus-lighter; }
 ::view-transition-new(root) { animation: lm-appear var(--lm-enter) var(--lm-ease) both; }
 
 ::view-transition-group(lm-art) {
@@ -40,6 +45,7 @@
 ::view-transition-new(lm-art) { animation: lm-appear var(--lm-travel) var(--lm-in-out) both; }
 
 ::view-transition-group(lm-letter) { z-index: 2; }
+::view-transition-old(lm-letter) { animation: lm-leave var(--lm-feedback) var(--lm-ease) both; }
 ::view-transition-new(lm-letter) { animation: lm-appear var(--lm-enter) var(--lm-ease) both; }
 html.vt-arrive:has(.gallery-page)::view-transition-image-pair(lm-art) {
     animation: lm-open-window var(--lm-travel) var(--lm-in-out) both;
@@ -54,6 +60,29 @@ html.vt-arrive:has(.home-page)::view-transition-image-pair(lm-art) {
 
 @keyframes lm-leave { to { opacity: 0; } }
 @keyframes lm-appear { from { opacity: 0; } }
+
+/* 焦点始终可辨；触摸按下不用系统额外闪烁。 */
+:where(button, a[href]) { -webkit-tap-highlight-color: transparent; }
+:where(button, a[href], input):focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+html { background-color: #150d21; }
+@media (prefers-color-scheme: light) {
+    /* 亮环境里提亮信纸、暗处的文字和控件边界，保留四季共用的夜空。 */
+    :root:root {
+        --paper-3: rgba(246,237,228,.76);
+        --paper-card: #fff7ec;
+        --text-muted: rgba(246,237,228,.76);
+        --ink-gold-soft: rgba(236,208,154,.78);
+        --grid-line: rgba(236,208,154,.30);
+    }
+}
+
+/* 节日装饰让开阅读和触屏手势，只用鼠标时保留花瓣彩蛋。 */
+body:is(.d6k-active, .modal-open, .choosing-season, .is-holding, .is-turning) :is(#anniversary-effects, #anniversary-text) {
+    visibility: hidden;
+}
+@media (hover: hover) and (pointer: fine) {
+    .effect-petal { pointer-events: auto; }
+}
 
 /* 保留每段动画的最终姿态。逐行显字的纪念页也需要这个终态。 */
 @media (prefers-reduced-motion: reduce) {

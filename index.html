@@ -18,10 +18,10 @@
     <!-- 字体全部本地托管：手机不挂 VPN 也能打开。Bodoni Moda 只给数字，@font-face 在 day-6000.css -->
     <link rel="preload" href="fonts/memorial/bodoni-moda-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="fonts/wenkai/lxgwwenkaiscreen.css">
-    <link rel="stylesheet" href="css/motion.css?v=1">
-    <link rel="stylesheet" href="css/home.css?v=2.4">
-    <link rel="stylesheet" href="css/day-6000.css?v=12.3">
-    <link rel="stylesheet" href="css/love-17.css?v=5">
+    <link rel="stylesheet" href="css/motion.css?v=2">
+    <link rel="stylesheet" href="css/home.css?v=2.5">
+    <link rel="stylesheet" href="css/day-6000.css?v=12.4">
+    <link rel="stylesheet" href="css/love-17.css?v=6">
     <link rel="prefetch" href="gallery.html">
 </head>
 
@@ -74,7 +74,9 @@
                     </svg>
                     <!-- 月轮：最近三十天，今天在正上方，逆时针往回 -->
                     <div class="home-ring" id="home-ring" aria-hidden="true"></div>
-                    <span class="home-moon-halo" aria-hidden="true"></span>
+                    <span class="home-moon-halo" aria-hidden="true">
+                        <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="49" pathLength="1"/></svg>
+                    </span>
                     <!-- 月洞窗：隔着窗纸看见那天的画；点一下拆开，按住等雾散开 -->
                     <a class="home-moon" id="home-moon" href="gallery.html" aria-label="拆开今天的画信">
                         <span class="home-moon-art"></span>
@@ -90,8 +92,8 @@
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" /></svg>
                     </button>
                     <div class="home-dial-hint">
-                        <span class="home-hint-idle">点开月洞窗<span class="home-hint-hold">，或按住等雾散开</span></span>
-                        <span class="home-hint-idle">沿月轮转动，回到这三十天</span>
+                        <span class="home-hint-idle">轻点拆信<span class="home-hint-hold">，长按等雾散开</span></span>
+                        <span class="home-hint-idle">转动月轮，翻看近 30 天</span>
                         <button type="button" class="home-back js-back" hidden>回到今天</button>
                     </div>
                     <button type="button" class="home-dial-btn" id="home-next" aria-label="后一天" disabled>
@@ -105,24 +107,26 @@
                 <h1 class="home-greet">
                     <span class="ts-u">熊老婆，</span><wbr><span class="ts-u home-status" id="home-status" aria-live="polite">正在翻开画信。</span>
                 </h1>
-                <p id="home-image-caption" class="home-meta" hidden></p>
+                <p id="home-image-caption" class="home-meta" role="status" hidden></p>
                 <button type="button" id="home-retry" class="retry-link" hidden>重新加载</button>
                 <p class="home-meta" id="home-meta" aria-live="polite"></p>
                 <a class="home-cta" id="home-cta" href="gallery.html">
                     <span id="home-cta-label">拆开今天的画信</span>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6.5 18.5 12 13 17.5" /></svg>
                 </a>
-                <button type="button" class="home-back home-back-quiet js-back" hidden>回到今天</button>
-                <ul class="home-hints">
-                    <li class="home-hint-hold">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="3.2" /></svg>
-                        或按住月洞窗，等雾散开
-                    </li>
-                    <li>
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" /><path d="M19.6 4.2v3.6H16" /></svg>
-                        沿月轮转动，回到这三十天
-                    </li>
-                </ul>
+                <div class="home-assist">
+                    <button type="button" class="home-back home-back-quiet js-back" hidden>回到今天</button>
+                    <ul class="home-hints">
+                        <li class="home-hint-hold">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="3.2" /></svg>
+                            或按住月洞窗，等雾散开
+                        </li>
+                        <li>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" /><path d="M19.6 4.2v3.6H16" /></svg>
+                            转动月轮，翻看近 30 天
+                        </li>
+                    </ul>
+                </div>
             </div>
         </main>
 
@@ -144,10 +148,10 @@
         <p class="home-noscript"><a href="gallery.html">打开画廊，看看今天的画与话。</a></p>
     </noscript>
 
-    <script src="js/motion.js?v=1"></script>
-    <script src="js/home.js?v=2.6"></script>
-    <script src="js/day-6000.js?v=12.3" defer></script>
-    <script src="js/anniversary-effects.js?v=12.0" defer></script>
+    <script src="js/motion.js?v=2"></script>
+    <script src="js/home.js?v=2.7"></script>
+    <script src="js/day-6000.js?v=12.4" defer></script>
+    <script src="js/anniversary-effects.js?v=12.1" defer></script>
 </body>
 
 </html>
