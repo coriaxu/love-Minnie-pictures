@@ -923,6 +923,15 @@ body.is-day-6000 .home {
     .d6k-center { position: relative; min-height: 100%; padding: 70px 12px 24px; }
     .d6k-bottom { display: none; }
 }
+/* 小屏手机：字收紧一档，按钮停在两个人头顶以上 */
+@media (max-width: 700px) and (max-height: 600px) {
+    .d6k-center { padding-top: 60px; }
+    .d6k-num { font-size: 3.3rem; }
+    .d6k-word { font-size: 2.7rem; }
+    .d6k-sub { margin: 12px 0 10px; }
+    .d6k-origin { margin: 0 0 12px; }
+}
+
 /* 矮而宽的窗口、横过来的手机：字排在左边的天和海上，右边整块留给两个人 */
 @media (min-aspect-ratio: 5/4) and (max-height: 860px) {
     #d6k-stage2-overlay { overflow: hidden; }

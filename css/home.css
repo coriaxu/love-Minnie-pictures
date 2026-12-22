@@ -920,6 +920,8 @@ body.is-ready .home-orbit {
     transition: opacity var(--lm-leave) var(--lm-ease);
 }
 .home-star.is-on { opacity: 1; }
+/* 连线那一天星盘另有安排，提示不留在上面 */
+body[class*="l17-"] .home-star { opacity: 0; }
 .home-star::before {
     content: '';
     position: absolute;

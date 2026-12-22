@@ -489,7 +489,7 @@
         if (dist > r.width * 0.54) return; // 星盘外的角落不算
         const angle = angleAt(event);
         if (angle === null) return;
-        drag = { id: event.pointerId, x: event.clientX, y: event.clientY, letter: star?.href };
+        drag = { id: event.pointerId, x: event.clientX, y: event.clientY, letter: body.className.includes('l17-') ? '' : star?.href };
         try { disc.setPointerCapture(event.pointerId); } catch (err) { /* 老浏览器没有也能用 */ }
         // 点一下，光圈走过去；拖起来以后才贴着手指
         if (!drag.letter) pick(angle);
@@ -745,14 +745,15 @@
             at = null;
             if (drag || hold || nextDot || body.className.includes('l17-')) return pointAt(null);
             const reach = Math.hypot(x - lastSize / 2, y - lastSize / 2);
-            if (reach < lastSize * (SPIRAL_INNER - 0.008) || reach > lastSize * 0.505) return pointAt(null);
+            // 月轮外沿到最里圈星之间留一段空，点在那里仍是转月轮
+            if (reach < lastSize * (SPIRAL_INNER - 0.002) || reach > lastSize * 0.505) return pointAt(null);
             let best = null;
             let near = Infinity;
             for (let k = 1; k < dots.length; k++) {
                 const gap = (dots[k].x - x) ** 2 + (dots[k].y - y) ** 2;
                 if (gap < near) { near = gap; best = k; }
             }
-            pointAt(best);
+            pointAt(near < (lastSize * 0.014) ** 2 ? best : null);
         };
         disc.addEventListener('pointermove', (event) => {
             const r = disc.getBoundingClientRect();

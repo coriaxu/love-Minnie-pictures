@@ -892,7 +892,10 @@
         const intersection = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
             for (const entry of entries) {
                 entry.target.classList.toggle('in-view', entry.intersectionRatio >= .5);
-                if (entry.isIntersecting) visibleCards.add(entry.target);
+                if (entry.isIntersecting) {
+                    fillCard(entry.target); // 特别宽的屏一眼能看到十几幅，超出预填的也补上
+                    visibleCards.add(entry.target);
+                }
                 else visibleCards.delete(entry.target);
             }
             scheduleSharpArt();

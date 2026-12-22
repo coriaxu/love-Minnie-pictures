@@ -250,6 +250,9 @@ def check(base):
         assert len(flowers) == 4, len(flowers)
         disc = desk.locator("#home-disc").bounding_box()
         ox, oy, reach = disc["x"] + disc["width"] / 2, disc["y"] + disc["height"] / 2, disc["width"] * .3
+        # 月轮外沿仍是转月轮，不会误点开最里圈的信。
+        desk.mouse.click(ox - disc["width"] * .28, oy)
+        expect(desk.locator("#home-moon")).not_to_have_attribute("data-date", newest["date"])
         star = desk.locator(".on-letter .home-star.is-on")
         for degrees in range(0, 360, 5):
             desk.mouse.move(ox + reach * cos(radians(degrees)), oy + reach * sin(radians(degrees)))
