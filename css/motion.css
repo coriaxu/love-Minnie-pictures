@@ -53,6 +53,16 @@
 ::view-transition-old(root), ::view-transition-new(root) { mix-blend-mode: plus-lighter; }
 ::view-transition-new(root) { animation: lm-appear var(--lm-enter) var(--lm-ease) both; }
 
+/* 字标和季节标在两页都有，换页时原地挪过去，不叠出重影 */
+:is(.lm-mark, .home-mark) { view-transition-name: lm-mark; }
+:is(.lm-season, .home-season) { view-transition-name: lm-season; }
+::view-transition-group(lm-mark), ::view-transition-group(lm-season) {
+    animation-duration: var(--lm-travel);
+    animation-timing-function: var(--lm-ease);
+}
+::view-transition-old(lm-mark), ::view-transition-old(lm-season) { animation: lm-leave var(--lm-enter) var(--lm-ease) both; }
+::view-transition-new(lm-mark), ::view-transition-new(lm-season) { animation: lm-appear var(--lm-enter) var(--lm-ease) both; }
+
 ::view-transition-group(lm-art) {
     animation-duration: var(--lm-travel);
     animation-timing-function: var(--lm-spring);
@@ -73,6 +83,10 @@
 ::view-transition-group(lm-letter) { z-index: 2; }
 ::view-transition-old(lm-letter) { animation: lm-leave var(--lm-leave) var(--lm-ease) both; }
 ::view-transition-new(lm-letter) { animation: lm-appear var(--lm-enter) var(--lm-ease) var(--lm-press) both; }
+/* 手机上信纸在画下面，等画升上去再落下，不盖着画出现 */
+@media (max-width: 819px) {
+    html.vt-arrive:has(.gallery-page)::view-transition-new(lm-letter) { animation-delay: var(--lm-feedback); }
+}
 html.vt-arrive:has(.gallery-page)::view-transition-image-pair(lm-art) {
     animation: lm-open-window var(--lm-travel) var(--lm-spring) both;
 }
@@ -80,12 +94,12 @@ html.vt-arrive:has(.home-page)::view-transition-image-pair(lm-art) {
     animation: lm-close-window var(--lm-travel) var(--lm-spring) both;
 }
 @keyframes lm-open-window {
-    from { clip-path: inset(0 round 50%); }
+    from { clip-path: inset(1px round 50%); }
     to { clip-path: inset(0 round 2px); }
 }
 @keyframes lm-close-window {
     from { clip-path: inset(0 round 2px); }
-    to { clip-path: inset(0 round 50%); }
+    to { clip-path: inset(1px round 50%); }
 }
 
 @keyframes lm-leave { to { opacity: 0; } }

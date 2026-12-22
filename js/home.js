@@ -26,10 +26,11 @@
     const NEW_MOON_REF = Date.UTC(2000, 0, 6, 18, 14);
     const THEME_STORAGE_KEY = 'love-minnie-theme-v3'; // 与画廊的季节设置共用
     const SEASONS = {
-        spring: { name: '春', flower: '海棠' },
-        summer: { name: '夏', flower: '荷' },
-        autumn: { name: '秋', flower: '桂' },
-        winter: { name: '冬', flower: '梅' }
+        // 图标和画廊的季节标同一套
+        spring: { name: '春', flower: '海棠', icon: '<circle cx="6" cy="3.1" r="2"/><circle cx="8.9" cy="6" r="2"/><circle cx="6" cy="8.9" r="2"/><circle cx="3.1" cy="6" r="2"/>' },
+        summer: { name: '夏', flower: '荷', icon: '<path d="M6 1.2a4.8 4.8 0 1 0 4.8 4.8H6z"/>' },
+        autumn: { name: '秋', flower: '桂', icon: '<circle cx="6" cy="3" r="1.6"/><circle cx="3" cy="7" r="1.6"/><circle cx="9" cy="7" r="1.6"/><circle cx="6" cy="9.6" r="1.2"/>' },
+        winter: { name: '冬', flower: '梅', icon: '<circle cx="6" cy="2.8" r="1.7"/><circle cx="9.1" cy="5.1" r="1.7"/><circle cx="7.9" cy="8.8" r="1.7"/><circle cx="4.1" cy="8.8" r="1.7"/><circle cx="2.9" cy="5.1" r="1.7"/>' }
     };
 
     const params = new URLSearchParams(window.location.search);
@@ -116,7 +117,7 @@
 
     const seasonEl = document.getElementById('home-season');
     seasonEl.innerHTML =
-        '<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="3" r="1.6"/><circle cx="3" cy="7" r="1.6"/><circle cx="9" cy="7" r="1.6"/><circle cx="6" cy="9.6" r="1.2"/></svg>' +
+        `<svg viewBox="0 0 12 12" aria-hidden="true">${SEASONS[season].icon}</svg>` +
         `${SEASONS[season].name} · ${SEASONS[season].flower}`;
     seasonEl.setAttribute('aria-label', `季节：${SEASONS[season].name}，${SEASONS[season].flower}`);
     seasonEl.hidden = false;
@@ -469,6 +470,7 @@
     // 转月轮：手指在星盘上转，按角度选中那一天（正上方是今天，逆时针往回）
     // ------------------------------------------------------------
     let drag = null;
+    let star = null; // 鼠标正指着的那颗星
 
     // 手指在盘面上的角度，从正上方逆时针数
     const angleAt = (event) => {
@@ -487,16 +489,17 @@
         if (dist > r.width * 0.54) return; // 星盘外的角落不算
         const angle = angleAt(event);
         if (angle === null) return;
-        drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+        drag = { id: event.pointerId, x: event.clientX, y: event.clientY, letter: star?.href };
         try { disc.setPointerCapture(event.pointerId); } catch (err) { /* 老浏览器没有也能用 */ }
         // 点一下，光圈走过去；拖起来以后才贴着手指
-        pick(angle);
+        if (!drag.letter) pick(angle);
     });
     disc.addEventListener('pointermove', (event) => {
         if (drag?.id !== event.pointerId) return;
         if (!body.classList.contains('is-turning')) {
             if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
             body.classList.add('is-turning');
+            pointAt(null);
         }
         const angle = angleAt(event);
         if (angle === null) return;
@@ -507,7 +510,10 @@
     });
     const endDrag = (event) => {
         if (drag?.id !== event.pointerId) return;
+        const { letter } = drag;
         drag = null;
+        // 点的是一封画信的星，没有拖动，就去拆那一封
+        if (letter && event.type === 'pointerup' && !body.classList.contains('is-turning')) { visit(letter); return; }
         body.classList.remove('is-turning');
         ringEl.style.setProperty('--dial-angle', dialAngle + 'deg');
     };
@@ -598,7 +604,7 @@
         }
     }
 
-    // 背景零星的星：避开星盘和外环所在的位置
+    // 背景零星的星：避开星盘、外环，也避开文字。星点落在字旁边像多了个标点。
     function drawSky() {
         const ratio = dpr();
         const w = window.innerWidth;
@@ -609,6 +615,8 @@
         const d = disc.getBoundingClientRect();
         const cx = d.left + d.width / 2;
         const cy = d.top + d.height / 2;
+        const words = [...document.querySelectorAll('.home-mark, .home-top-end, .home-time > *, .home-words > *, .home-foot > *, .home-dial, .home-foot-nav')]
+            .map((el) => el.getBoundingClientRect()).filter((r) => r.width);
         const rand = mulberry32(5141);
         const count = Math.round((w * h) / 9000);
         for (let i = 0; i < count; i++) {
@@ -617,6 +625,7 @@
             const size = 0.35 + rand() * 0.7;
             const alpha = 0.12 + rand() * 0.38;
             if (Math.hypot(x - cx, y - cy) < d.width * 0.58 + 14) continue;
+            if (words.some((r) => x > r.left - 10 && x < r.right + 10 && y > r.top - 6 && y < r.bottom + 6)) continue;
             skyCtx.fillStyle = `rgba(236, 226, 255, ${alpha.toFixed(3)})`;
             skyCtx.beginPath();
             skyCtx.arc(x, y, size, 0, Math.PI * 2);
@@ -664,6 +673,7 @@
         drawSky();
         if (disc.clientWidth !== lastSize) {
             lastSize = disc.clientWidth;
+            pointAt(null);
             nextDot = 0;
             layoutDisc();
             markLetterStars();
@@ -689,7 +699,10 @@
     function openLetter(event) {
         if (event && (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.button === 1)) return;
         if (event) event.preventDefault();
-        const to = moon.href;
+        visit(moon.href);
+    }
+
+    function visit(to) {
         if (byDate && Date.now() - catalogReadAt < 30000) {
             try {
                 sessionStorage.setItem('lm-catalog-transfer', JSON.stringify({
@@ -698,6 +711,55 @@
             } catch { /* 无法暂存时画廊自行读取目录。 */ }
         }
         location.assign(to);
+    }
+
+    // ------------------------------------------------------------
+    // 认星：鼠标停在哪颗星上，就说出那是哪一天；粉色的星有画信，点一下拆开
+    // ------------------------------------------------------------
+    const starMark = document.getElementById('home-star');
+    const starDay = starMark.querySelector('.home-star-day');
+    const starName = starMark.querySelector('.home-star-name');
+
+    function pointAt(k) {
+        if (k === (star ? star.k : null)) return;
+        star = null;
+        disc.classList.toggle('on-letter', false);
+        starMark.classList.toggle('is-on', k !== null);
+        if (k === null) return;
+        const p = dots[k];
+        const d = addDays(today, -k);
+        const entry = entryFor(d);
+        const kind = birthdays.has(k) ? '生日' : anniversaries.has(k) ? '恋爱纪念日' : '';
+        const line = (entry?.loveLetter || '').replace(/^[^\u4e00-\u9fff]*今日份爱你\s*/, '');
+        star = { k, href: entry ? withPreview(`gallery.html?day=${entry.date}`) : '' };
+        starMark.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
+        starDay.innerHTML = `<span class="num">${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}</span> · 第 <span class="num">${dayNumber - k}</span> 天`;
+        starName.textContent = kind || (line.length > 14 ? '' : line) || (entry ? '这天有一封画信' : '');
+        disc.classList.toggle('on-letter', !!entry);
+    }
+
+    if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
+        let at = null;
+        const look = () => {
+            const { x, y } = at;
+            at = null;
+            if (drag || hold || nextDot || body.className.includes('l17-')) return pointAt(null);
+            const reach = Math.hypot(x - lastSize / 2, y - lastSize / 2);
+            if (reach < lastSize * (SPIRAL_INNER - 0.008) || reach > lastSize * 0.505) return pointAt(null);
+            let best = null;
+            let near = Infinity;
+            for (let k = 1; k < dots.length; k++) {
+                const gap = (dots[k].x - x) ** 2 + (dots[k].y - y) ** 2;
+                if (gap < near) { near = gap; best = k; }
+            }
+            pointAt(best);
+        };
+        disc.addEventListener('pointermove', (event) => {
+            const r = disc.getBoundingClientRect();
+            if (!at) requestAnimationFrame(look);
+            at = { x: event.clientX - r.left, y: event.clientY - r.top };
+        });
+        disc.addEventListener('pointerleave', () => { if (at) at = { x: -1e4, y: 0 }; pointAt(null); });
     }
 
     // ------------------------------------------------------------

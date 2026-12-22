@@ -136,6 +136,10 @@ body.is-day-6000 .home {
 #d6k-canvas.is-visible {
     opacity: 1;
 }
+/* 六千颗星亮完，退后一步，让数字和那句话站出来 */
+#d6k-stage:has(#d6k-number.is-visible) #d6k-canvas {
+    opacity: .5;
+}
 
 /* 中央数字 6000 */
 #d6k-number {
@@ -173,12 +177,20 @@ body.is-day-6000 .home {
     font-size: clamp(1rem, 2.2vw, 1.5rem);
     color: var(--d6k-text-soft);
     letter-spacing: 0.3em;
+    text-indent: 0.3em;
+    white-space: nowrap;
+    padding: 1.1em 3em;
+    background: radial-gradient(closest-side, rgba(4, 9, 30, .92) 30%, rgba(4, 9, 30, 0));
     opacity: 0;
     transition: opacity var(--lm-enter) var(--lm-ease);
 }
 
 #d6k-subtitle.is-visible {
     opacity: 1;
+}
+/* 竖屏的星盘只有屏宽那么大，这句话放到盘下面，不用遮住星星 */
+@media (max-aspect-ratio: 4/5) {
+    #d6k-subtitle { top: calc(50% + 45vw); background: none; }
 }
 
 /* ============================================================
@@ -269,6 +281,8 @@ body.is-day-6000 .home {
 
 /* 情书每一行（由 JS 动态生成） */
 .d6k-letter-line {
+    /* 一句话折行时两行匀开，末行不剩一两个字 */
+    text-wrap: balance;
     opacity: 0;
     transform: translateY(8px);
     transition: opacity var(--lm-enter) var(--lm-ease), transform var(--lm-enter) var(--lm-ease);
@@ -287,7 +301,6 @@ body.is-day-6000 .home {
 .d6k-letter-line.is-signoff {
     margin-top: 1.6em;
     text-align: right;
-    font-style: italic;
 }
 
 /* 关闭按钮 */
@@ -457,18 +470,15 @@ body.is-day-6000 .home {
     opacity: 1;
 }
 
-/* 背景图层 —— 设计稿合影，通过 blur 滤镜把烤字糊成色块，保留情侣剪影与夕阳氛围 */
+/* 背景：海边的两个人。设计稿里印着的字已经从照片上清掉，不用再糊一层 */
 .d6k-bg-image {
     position: absolute;
     inset: 0;
-    background-image: url(../assets/day-6000-bg.jpg);
+    background-image: url(../assets/day-6000-sea.webp);
     background-size: cover;
-    background-position: center;
+    /* 竖屏只看得见照片的一部分，对准两个人 */
+    background-position: 78% 100%;
     background-repeat: no-repeat;
-    filter: blur(7px) saturate(1.05);
-    /* blur 会让图片边缘出现透明虚边，用 transform 略微放大覆盖 */
-    transform: scale(1.04);
-    transform-origin: center;
 }
 
 /* 整体柔光叠加（让文字始终有可读性） */
@@ -478,7 +488,8 @@ body.is-day-6000 .home {
     background: linear-gradient(180deg,
         rgba(255, 230, 220, 0.15) 0%,
         rgba(255, 220, 210, 0.08) 50%,
-        rgba(180, 100, 90, 0.18) 100%);
+        rgba(60, 20, 34, 0) 72%,
+        rgba(60, 20, 34, 0.62) 100%);
     pointer-events: none;
 }
 
@@ -544,8 +555,9 @@ body.is-day-6000 .home {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    padding: 0 clamp(20px, 5vw, 80px);
+    /* 字留在天空里，不压到人 */
+    justify-content: flex-start;
+    padding: 9svh clamp(20px, 5vw, 80px) 0;
     text-align: center;
     z-index: 4;
 }
@@ -553,7 +565,7 @@ body.is-day-6000 .home {
 .d6k-handwriting {
     font-family: 'Pinyon Script', cursive;
     font-size: clamp(1.6rem, 3.5vw, 2.6rem);
-    color: #9B4860;
+    color: #8c3b53;
     margin-bottom: clamp(8px, 1.5vh, 18px);
     line-height: 1;
     opacity: 1;
@@ -579,7 +591,7 @@ body.is-day-6000 .home {
 
 .d6k-num {
     display: block;
-    font-size: clamp(5rem, 13vw, 11rem);
+    font-size: clamp(5rem, min(13vw, 19.5svh), 11rem);
     font-weight: 700;
     letter-spacing: -0.02em;
     /* 金粉渐变填充 */
@@ -597,7 +609,7 @@ body.is-day-6000 .home {
 .d6k-word {
     display: block;
     font-family: 'Cinzel', 'Playfair Display', serif;
-    font-size: clamp(4rem, 11vw, 9.5rem);
+    font-size: clamp(4rem, min(11vw, 17svh), 9.5rem);
     font-weight: 900;
     letter-spacing: 0.04em;
     color: #5C2E47;
@@ -628,10 +640,11 @@ body.is-day-6000 .home {
 .d6k-origin {
     margin: -18px 0 26px;
     font-family: 'Inter', sans-serif;
-    font-size: clamp(0.62rem, 1vw, 0.78rem);
+    font-size: 0.78rem;
     font-weight: 600;
-    letter-spacing: 0.28em;
-    color: rgba(106, 43, 61, 0.66);
+    letter-spacing: 0.24em;
+    text-wrap: balance;
+    color: #82394f;
     opacity: 1;
     animation: d6kFadeUp var(--lm-enter) var(--lm-ease) both;
 }
@@ -657,10 +670,13 @@ body.is-day-6000 .home {
     cursor: pointer;
     border: 0;
     font-family: 'LXGW WenKai Screen', serif;
-    font-size: 0.82rem;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: 0.94rem;
     font-weight: 600;
-    letter-spacing: 0.2em;
-    padding: 10px 24px;
+    letter-spacing: 0.14em;
+    padding: 0 24px;
     border-radius: 999px;
     color: #8B3A4F;
     text-decoration: none;
@@ -690,20 +706,21 @@ body.is-day-6000 .home {
     opacity: .5;
 }
 
-.d6k-deco-star.s1 { top: 22%; left: 36%; font-size: 1.5rem; animation-delay: 0.2s; }
+.d6k-deco-star.s1 { top: 17%; left: 31%; font-size: 1.5rem; animation-delay: 0.2s; }
 .d6k-deco-star.s2 { top: 18%; left: 60%; font-size: 1.1rem; animation-delay: 0.6s; color: #F4C97A; }
-.d6k-deco-star.s3 { top: 30%; left: 32%; font-size: 0.9rem; animation-delay: 1.2s; }
+.d6k-deco-star.s3 { top: 27%; left: 29%; font-size: 0.9rem; animation-delay: 1.2s; }
 .d6k-deco-star.s4 { top: 26%; left: 66%; font-size: 1.3rem; animation-delay: 0.9s; color: #C8607A; }
 .d6k-deco-star.s5 { top: 50%; left: 70%; font-size: 1rem; animation-delay: 1.5s; color: #F4C97A; }
 .d6k-deco-star.s6 { top: 14%; left: 48%; font-size: 0.85rem; animation-delay: 2s; }
 
 
 .d6k-memory-ribbon {
-    /* 改为 flex 流式布局：ribbon 在 nav 下方自然排列，由 margin-top 控间距，
-     * 不再依赖 absolute 定位（会跟视口高度变化产生跟 nav 重叠的问题） */
-    position: relative;
-    margin: clamp(40px, 6vh, 72px) auto 0;
-    width: min(68vw, 900px);
+    /* 一条小画卷，贴着画面底边，停在两个人左边 */
+    position: absolute;
+    left: calc(clamp(20px, 4vw, 60px) + 270px);
+    bottom: clamp(20px, 3vh, 36px);
+    margin: 0;
+    width: min(52vw - 270px - clamp(20px, 4vw, 60px), 520px);
     display: grid;
     grid-template-columns: repeat(12, minmax(0, 1fr));
     gap: 8px;
@@ -716,7 +733,7 @@ body.is-day-6000 .home {
 .d6k-memory-frame {
     margin: 0;
     aspect-ratio: 1 / 1;
-    border-radius: 14px;
+    border-radius: 6px;
     overflow: hidden;
     background: rgba(255, 255, 255, 0.18);
     box-shadow:
@@ -729,8 +746,6 @@ body.is-day-6000 .home {
     height: 100%;
     object-fit: cover;
     display: block;
-    filter: saturate(0.82) contrast(0.94) brightness(1.05);
-    opacity: 0.72;
 }
 
 /* ============================================================
@@ -753,7 +768,7 @@ body.is-day-6000 .home {
     font-size: 0.78rem;
     font-weight: 500;
     letter-spacing: 0.2em;
-    color: #6A2B3D;
+    color: #ffe9dc;
     line-height: 1.7;
     opacity: 1;
     animation: d6kFadeUp var(--lm-enter) var(--lm-ease) both;
@@ -764,15 +779,20 @@ body.is-day-6000 .home {
     margin: 0;
 }
 
-@media (min-width: 701px) and (max-height: 520px) {
+/* 平板竖屏：两个人占满下半幅，小画卷横贯底边 */
+@media (max-width: 1000px) {
     .d6k-memory-ribbon {
-        margin-top: clamp(20px, 4vh, 40px);
-        width: min(52vw, 760px);
+        left: clamp(16px, 4vw, 60px);
+        right: clamp(16px, 4vw, 60px);
+        width: auto;
     }
+    .d6k-bottom { display: none; }
+}
 
+@media (min-width: 701px) and (max-height: 520px) {
     .d6k-corner-text {
         max-width: 250px;
-        font-size: 0.7rem;
+        font-size: 0.75rem;
         line-height: 1.55;
     }
 }
@@ -794,8 +814,8 @@ body.is-day-6000 .home {
         padding: 0 16px;
     }
     .d6k-top-left {
-        font-size: 0.7rem;
-        letter-spacing: 0.18em;
+        font-size: 0.75rem;
+        letter-spacing: 0.14em;
     }
     .d6k-letter-btn { padding: 0 12px; }
     .d6k-handwriting {
@@ -813,23 +833,25 @@ body.is-day-6000 .home {
     }
     .d6k-origin {
         margin: -10px 0 22px;
-        font-size: 0.58rem;
-        letter-spacing: 0.18em;
+        font-size: 0.75rem;
+        letter-spacing: 0.04em;
         line-height: 1.6;
     }
     .d6k-nav-link {
-        padding: 8px 16px;
-        font-size: 0.7rem;
-        letter-spacing: 0.15em;
+        padding: 0 20px;
+        font-size: 0.9rem;
+        letter-spacing: 0.1em;
     }
+    .d6k-center { padding-top: 13svh; }
     .d6k-memory-ribbon {
-        margin: clamp(28px, 4vh, 48px) auto 0;
-        width: calc(100vw - 32px);
-        grid-template-columns: repeat(6, minmax(0, 1fr));
-        gap: 6px;
+        left: 16px;
+        right: 16px;
+        bottom: max(16px, env(safe-area-inset-bottom));
+        width: auto;
+        gap: 4px;
     }
     .d6k-memory-frame {
-        border-radius: 10px;
+        border-radius: 4px;
     }
     .d6k-deco-star { display: none; } /* 移动端隐藏装饰星避免拥挤 */
     .d6k-corner-text {
@@ -837,9 +859,7 @@ body.is-day-6000 .home {
         letter-spacing: 0.15em;
         max-width: 44vw;
     }
-    .d6k-bottom {
-        padding: 16px;
-    }
+    .d6k-bottom { display: none; }
 }
 
 /* ============================================================
@@ -864,9 +884,6 @@ body.is-day-6000 .home {
         height: 48px;
     }
 
-    .d6k-memory-ribbon {
-        margin-top: clamp(18px, 4vh, 32px);
-    }
 }
 
 /* 星幕可以直接走到信封。折起按钮的两个图标共用原位置。 */
@@ -895,14 +912,6 @@ body.is-day-6000 .home {
 #d6k-letter-toggle[aria-expanded="true"] span:last-child,
 #d6k-letter-toggle[aria-expanded="false"] span:first-child { opacity: 0; transform: scale(.85); }
 
-@media (orientation: landscape) and (max-height: 540px) {
-    #d6k-stage2-overlay { overflow-y: auto; }
-    .d6k-center { position: relative; padding: 52px 18px 24px; }
-    .d6k-top-bar { top: 8px; }
-    .d6k-memory-ribbon { max-width: 76%; margin-top: 12px; }
-    .d6k-bottom { display: none; }
-}
-
 .d6k-filmstrip-frame img, .d6k-memory-frame img {
     transition: opacity var(--lm-enter) var(--lm-ease);
 }
@@ -913,6 +922,25 @@ body.is-day-6000 .home {
     .d6k-top-bar { top: max(10px, env(safe-area-inset-top)); }
     .d6k-center { position: relative; min-height: 100%; padding: 70px 12px 24px; }
     .d6k-bottom { display: none; }
+}
+/* 矮而宽的窗口、横过来的手机：字排在左边的天和海上，右边整块留给两个人 */
+@media (min-aspect-ratio: 5/4) and (max-height: 860px) {
+    #d6k-stage2-overlay { overflow: hidden; }
+    .d6k-top-bar { top: max(8px, env(safe-area-inset-top)); }
+    .d6k-center {
+        position: absolute;
+        inset: 0 auto 0 max(0px, env(safe-area-inset-left));
+        width: 58%;
+        min-height: 0;
+        padding: max(44px, 9svh) 0 0;
+    }
+    .d6k-handwriting { font-size: clamp(1.5rem, 6svh, 2.6rem); margin-bottom: 1.4svh; }
+    .d6k-num { font-size: 21svh; }
+    .d6k-word { font-size: 18svh; }
+    .d6k-sub { margin: 2.6svh 0 1.8svh; font-size: clamp(0.95rem, 3.2svh, 1.3rem); }
+    .d6k-origin { margin: 0 0 2.8svh; letter-spacing: 0.1em; white-space: nowrap; }
+    .d6k-memory-ribbon { left: 9%; right: 9%; bottom: max(12px, 3svh); width: auto; }
+    .d6k-bottom, .d6k-deco-star { display: none; }
 }
 @starting-style {
     #d6k-stage, #d6k-stage2-overlay.is-visible { opacity: 0; }

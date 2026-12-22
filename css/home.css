@@ -104,24 +104,28 @@ body.home-page {
     /* 星盘外环的 SVG 比星盘大 15%，窄屏上会伸出屏幕几像素：手机浏览器会因此把整页缩小一点 */
     overflow-x: clip;
     padding:
-        max(12px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+        max(6px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
 }
 
-/* ---------------- 顶栏 ---------------- */
+/* ---------------- 顶栏：字标和季节标的位置、大小与画廊顶栏一致，换页时一动不动 ---------------- */
 .home-top {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
     min-height: 44px;
+    margin-right: -4px;
     opacity: 0;
     transition: opacity var(--lm-enter) var(--lm-ease);
 }
 
 .home-mark {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
     font-family: var(--font-num);
     font-size: 0.76rem;
-    letter-spacing: 0.32em;
+    letter-spacing: 0.3em;
     color: rgba(236, 208, 154, 0.82);
     white-space: nowrap;
 }
@@ -160,14 +164,15 @@ body.home-page {
 .home-season {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
-    height: 32px;
-    padding: 0 13px;
+    order: 1;
+    gap: 8px;
+    height: 44px;
+    padding: 0 14px;
     border-radius: 999px;
     border: 1px solid var(--gold-3);
     border-color: color-mix(in srgb, var(--accent) 40%, transparent);
     color: var(--accent);
-    font-size: 0.8rem;
+    font-size: 0.82rem;
     letter-spacing: 0.1em;
     white-space: nowrap;
 }
@@ -177,9 +182,22 @@ body.home-page {
 }
 
 .home-season svg {
-    width: 11px;
-    height: 11px;
+    width: 12px;
+    height: 12px;
     fill: currentColor;
+}
+
+@media (min-width: 601px) {
+    .home { padding: max(6px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); }
+    .home-top { margin-right: 0; }
+    .home-mark { font-size: 0.94rem; letter-spacing: 0.34em; }
+    .home-season { padding: 0 16px; font-size: 0.88rem; }
+}
+@media (min-width: 601px) and (min-height: 521px) {
+    .home { padding-top: max(16px, env(safe-area-inset-top)); }
+}
+@media (min-width: 1101px) {
+    .home { padding-left: max(40px, env(safe-area-inset-left)); padding-right: max(40px, env(safe-area-inset-right)); }
 }
 
 .home-archive {
@@ -890,37 +908,62 @@ body.is-ready .home-orbit {
     }
 }
 
+/* 鼠标指着的那颗星：放大一点，旁边写着是哪一天 */
+.home-star {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity var(--lm-leave) var(--lm-ease);
+}
+.home-star.is-on { opacity: 1; }
+.home-star::before {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+    background: #fff3d2;
+    box-shadow: 0 0 0 5px rgba(236, 208, 154, 0.2), 0 0 18px 4px rgba(236, 208, 154, 0.45);
+}
+.on-letter .home-star::before {
+    background: #ffd3de;
+    box-shadow: 0 0 0 5px rgba(243, 176, 192, 0.24), 0 0 18px 4px rgba(243, 176, 192, 0.5);
+}
+.home-star p {
+    position: absolute;
+    bottom: 16px;
+    left: 0;
+    display: grid;
+    gap: 2px;
+    padding: 9px 14px 10px;
+    border-radius: 10px;
+    background: rgba(19, 11, 31, 0.92);
+    box-shadow: 0 0 0 1px rgba(236, 208, 154, 0.22), 0 14px 34px -12px rgba(0, 0, 0, 0.8);
+    transform: translateX(-50%);
+    width: max-content;
+    text-align: center;
+    white-space: nowrap;
+}
+.home-star-day { font-size: 0.86rem; letter-spacing: 0.06em; color: var(--paper-2); }
+.home-star-day .num { color: var(--gold); }
+.home-star-name { font-size: 1rem; letter-spacing: 0.06em; color: var(--paper); }
+.home-star-name:empty { display: none; }
+.home-disc.on-letter { cursor: pointer; }
+@media not all and (hover: hover) and (pointer: fine) { .home-hint-star { display: none !important; } }
+
 /* ---------------- 桌面：左边是时间，中间是画，右边是话 ---------------- */
 @media (min-width: 1180px) and (min-height: 600px) {
     :root {
         --disc: clamp(400px, min(38vw, 58svh), 600px);
     }
 
-    .home {
-        padding-left: 48px;
-        padding-right: 48px;
-        padding-top: max(18px, env(safe-area-inset-top));
-    }
-
-    .home-top {
-        min-height: 60px;
-    }
-
-    .home-mark {
-        font-size: 0.94rem;
-        letter-spacing: 0.34em;
-    }
-
     .home-top-link,
     .home-top .home-archive {
         display: inline-flex;
         align-items: center;
-    }
-
-    .home-season {
-        height: 44px;
-        padding: 0 16px;
-        font-size: 0.88rem;
     }
 
     .home-main {

@@ -166,6 +166,15 @@ def check(base):
         touch(session, "touchEnd")
         assert page.evaluate(angle) == -60, page.evaluate(angle)
 
+        # 手机上的月相尺一打开就停在当天。
+        page.goto(base + "gallery.html?" + urlencode({"date": newest["date"]}), wait_until="domcontentloaded")
+        today = page.locator(f'.ruler-day[data-date="{newest["date"]}"]')
+        expect(today).to_be_visible()
+        page.wait_for_function('''(date) => {
+            const box = document.querySelector(`.ruler-day[data-date="${date}"]`).getBoundingClientRect();
+            return box.left > 24 && box.right < innerWidth - 24;
+        }''', arg=newest["date"])
+
         # 动效脚本偶尔断网时，首页和画廊仍应能阅读。
         page.route("**/js/motion.js*", lambda route: route.abort())
         page.goto(base + "?" + urlencode({"date": newest["date"]}), wait_until="domcontentloaded")
@@ -212,6 +221,48 @@ def check(base):
             spots.add(round(back.bounding_box()["x"]))
         assert len(spots) <= 2, spots  # 竖画换到第一幅横画时最多挪一次
 
+        # 长廊一路猛滑到底再甩回来，眼前的画框里始终有画的位置。
+        desk.goto(base + "gallery.html?fling#corridor", wait_until="domcontentloaded")
+        expect(desk.locator(".cor-img.is-loaded").first).to_be_visible()
+        bare = desk.evaluate('''async () => {
+            const row = document.getElementById("corridor-scroll"), end = row.scrollWidth - innerWidth;
+            const cards = [...row.querySelectorAll(".cor-item")];
+            let bare = 0;
+            for (let step = 0; step <= 60; step++) {
+                row.scrollLeft = end * (step < 30 ? step / 30 : 2 - step / 30);
+                await new Promise((next) => requestAnimationFrame(() => requestAnimationFrame(next)));
+                bare += cards.some((card) => {
+                    const box = card.getBoundingClientRect();
+                    return box.right > 0 && box.left < innerWidth && !card.querySelector("img");
+                });
+            }
+            return bare;
+        }''')
+        assert bare == 0, bare
+
+        # 首页季节标的花跟着季节换；鼠标停在粉色的星上说出那一天，点一下拆开那封信。
+        flowers = set()
+        for season in ("spring", "summer", "autumn", "winter"):
+            desk.evaluate("(season) => localStorage.setItem('love-minnie-theme-v3', season)", season)
+            desk.goto(base, wait_until="domcontentloaded")
+            expect(desk.locator("#home-moon")).to_have_attribute("data-date", re.compile("."))
+            flowers.add(desk.locator(".home-season svg").inner_html())
+        assert len(flowers) == 4, len(flowers)
+        disc = desk.locator("#home-disc").bounding_box()
+        ox, oy, reach = disc["x"] + disc["width"] / 2, disc["y"] + disc["height"] / 2, disc["width"] * .3
+        star = desk.locator(".on-letter .home-star.is-on")
+        for degrees in range(0, 360, 5):
+            desk.mouse.move(ox + reach * cos(radians(degrees)), oy + reach * sin(radians(degrees)))
+            desk.wait_for_timeout(40)
+            if star.count():
+                break
+        day = star.locator(".home-star-day .num").first.inner_text().replace(".", "-")
+        assert day in {item["date"] for item in letters}, day
+        desk.mouse.down()
+        desk.mouse.up()
+        desk.wait_for_url("**/gallery.html?*day=" + day + "*")
+        expect(desk.locator("#detail-image")).to_have_attribute("data-date", day)
+
         assert not errors, errors
         browser.close()
 
@@ -220,4 +271,4 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("url", nargs="?", default="http://127.0.0.1:5177/")
     check(parser.parse_args().url.rstrip("/") + "/")
-    print("通过：手机跟手、取消回位、下拉收起、边界提示、慢图连续翻页、横竖屏胶卷、翻月定位、旧内容退场、月轮跟手、减少动态效果、动效断网后拆信、目录迟到、滚轮停稳、连点翻页。")
+    print("通过：手机跟手、取消回位、下拉收起、边界提示、慢图连续翻页、横竖屏胶卷、翻月定位、旧内容退场、月轮跟手、减少动态效果、动效断网后拆信、目录迟到、长廊猛滑、认星、季节图标、月相尺、滚轮停稳、连点翻页。")

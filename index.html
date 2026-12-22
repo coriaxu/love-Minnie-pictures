@@ -19,9 +19,9 @@
     <!-- 字体全部本地托管：手机不挂 VPN 也能打开。Bodoni Moda 只给数字，@font-face 在 day-6000.css -->
     <link rel="preload" href="fonts/memorial/bodoni-moda-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="fonts/wenkai/lxgwwenkaiscreen.css">
-    <link rel="stylesheet" href="css/motion.css?v=3">
-    <link rel="stylesheet" href="css/home.css?v=2.6">
-    <link rel="stylesheet" href="css/day-6000.css?v=12.5">
+    <link rel="stylesheet" href="css/motion.css?v=4">
+    <link rel="stylesheet" href="css/home.css?v=2.7">
+    <link rel="stylesheet" href="css/day-6000.css?v=12.6">
     <link rel="stylesheet" href="css/love-17.css?v=7">
     <link rel="prefetch" href="gallery.html">
     <!-- 从画廊回来时，等窗里的画摆好再画第一帧，画才接得上。平时打开不等脚本 -->
@@ -91,6 +91,8 @@
                         <span class="home-moon-clear"></span>
                         <span class="home-moon-paper" aria-hidden="true"></span>
                     </a>
+                    <!-- 鼠标停在一颗星上：那是哪一天 -->
+                    <div class="home-star" id="home-star" aria-hidden="true"><p><span class="home-star-day"></span><span class="home-star-name"></span></p></div>
                 </div>
 
                 <!-- 手机：前一天 / 提示 / 后一天 -->
@@ -134,6 +136,10 @@
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" /><path d="M19.6 4.2v3.6H16" /></svg>
                             转动月轮，翻看近 30 天
                         </li>
+                        <li class="home-hint-star">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5 13.6 10.4 19.5 12l-5.9 1.6L12 19.5l-1.6-5.9L4.5 12l5.9-1.6z" /></svg>
+                            每颗星都是一天，停上去看看
+                        </li>
                     </ul>
                 </div>
             </div>
@@ -158,7 +164,7 @@
     </noscript>
 
     <script src="js/motion.js?v=3"></script>
-    <script src="js/home.js?v=2.9"></script>
+    <script src="js/home.js?v=3.0"></script>
     <span id="home-placed" hidden></span>
     <script src="js/day-6000.js?v=12.5" defer></script>
     <script src="js/anniversary-effects.js?v=12.1" defer></script>

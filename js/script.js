@@ -157,12 +157,47 @@
     const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
     // 只从已加载的画取一小块色彩缩样。用两层交接，不重复下载、不模糊整张原图。
+    const TINT = 6;    // 取色：6×6
+    const WASH = 48;   // 铺色：插值到 48×48 再交给浏览器放大，看不出格子和竖纹
+    const tintCanvas = document.createElement('canvas');
+    tintCanvas.width = tintCanvas.height = TINT;
+    // 三次 B 样条：每个点由相邻四格按这组权重合成
+    const splines = Array.from({ length: WASH }, (_, i) => {
+        const at = (i + 0.5) / WASH * TINT - 0.5;
+        const cell = Math.floor(at);
+        const t = at - cell;
+        return [(1 - t) ** 3 / 6, (3 * t ** 3 - 6 * t ** 2 + 4) / 6, (-3 * t ** 3 + 3 * t ** 2 + 3 * t + 1) / 6, t ** 3 / 6]
+            .map((weight, j) => [clamp(cell + j - 1, 0, TINT - 1), weight]);
+    });
+    function spread(target, tint) {
+        const pen = tintCanvas.getContext('2d', { willReadFrequently: true });
+        const brush = target.getContext('2d');
+        if (!pen || !brush) return;
+        pen.imageSmoothingQuality = 'high';
+        pen.drawImage(tint, 0, 0, TINT, TINT);
+        const from = pen.getImageData(0, 0, TINT, TINT).data;
+        const out = brush.createImageData(WASH, WASH);
+        for (let y = 0, o = 0; y < WASH; y++) {
+            for (let x = 0; x < WASH; x++, o += 4) {
+                let r = 0, g = 0, b = 0;
+                for (const [row, wy] of splines[y]) {
+                    for (const [col, wx] of splines[x]) {
+                        const p = (row * TINT + col) * 4;
+                        const w = wy * wx;
+                        r += from[p] * w; g += from[p + 1] * w; b += from[p + 2] * w;
+                    }
+                }
+                out.data[o] = r; out.data[o + 1] = g; out.data[o + 2] = b; out.data[o + 3] = 255;
+            }
+        }
+        brush.putImageData(out, 0, 0);
+    }
     function paintWash(layer, image) {
         if (!image.naturalWidth || layer.dataset.src === image.src) return;
         if (!layer.childElementCount) {
             for (let i = 0; i < 2; i++) {
                 const canvas = document.createElement('canvas');
-                canvas.width = canvas.height = 6;
+                canvas.width = canvas.height = WASH;
                 layer.appendChild(canvas);
             }
         }
@@ -170,7 +205,7 @@
         const paint = tint => {
             if (layer.dataset.src !== src) return;
             const front = layer.classList.contains('show-top');
-            layer.children[front ? 0 : 1].getContext('2d')?.drawImage(tint, 0, 0, 6, 6);
+            spread(layer.children[front ? 0 : 1], tint);
             layer.classList.toggle('show-top', !front);
         };
         // 直接把整张画交给画布，浏览器会在主线程把原图再解一遍码，翻页会卡一下。从缓存里取出来，在后台解好再画。
@@ -215,7 +250,7 @@
             if (key === 'auto') {
                 return `<button type="button" class="season-opt" role="radio" data-season="auto" aria-checked="${checked}">` +
                     '<span class="season-win" aria-hidden="true"></span>' +
-                    '<span><span class="season-name">跟着日期</span><br>' +
+                    '<span class="season-auto"><span class="season-name">跟着日期</span>' +
                     `<span class="season-when">现在是${now.name}天 · ${now.flower}</span></span></button>`;
             }
             const s = SEASONS[key];
@@ -578,6 +613,8 @@
         heroEl.style.setProperty('--art-w', `${artW}px`);
         heroEl.style.setProperty('--art-h', `${Math.round(artW / ratio)}px`);
 
+        centerRuler();
+
         const titleEl = $('today-hero-title');
         if (titleEl && !titleEl.classList.contains('is-long')) {
             const chars = Array.from(titleEl.textContent.replace(/\s/g, '')).length;
@@ -637,11 +674,16 @@
             '</div>' +
             `<div class="hero-ruler-days">${cells.join('')}</div>`;
         // 手机上月相尺横向滚动：把这一封挪到看得见的位置
-        const cur = ruler.querySelector('.is-current');
-        const strip = ruler.querySelector('.hero-ruler-days');
-        if (cur && strip && strip.scrollWidth > strip.clientWidth) {
-            strip.scrollLeft = Math.max(0, cur.offsetLeft - strip.clientWidth / 2);
-        }
+    }
+    // 手机上月相尺比屏幕宽：排好版以后，把这一封滚到正中。只在换了一封时滚，不抢她自己滚到的位置
+    function centerRuler() {
+        const strip = $('today-hero-ruler').querySelector('.hero-ruler-days');
+        const cur = strip?.querySelector('.is-current');
+        if (!cur || strip.dataset.placed || strip.scrollWidth <= strip.clientWidth) return;
+        strip.dataset.placed = '1';
+        const a = strip.getBoundingClientRect();
+        const b = cur.getBoundingClientRect();
+        strip.scrollLeft += b.left + b.width / 2 - a.left - a.width / 2;
     }
 
     let heroTimer;
@@ -776,6 +818,38 @@
         return special ? special.short : '';
     }
 
+    // 先给每一幅留好等宽的空位，长廊的长度和位置从一开始就准。画框和展签走近了才填：
+    // 几百幅不必一起排版，没走到的标题也不用先下载字体。
+    function fillCard(card) {
+        if (!card || card.firstChild) return;
+        const item = dataByDate[card.dataset.date];
+        const d = item.dateObj;
+        const moon = moonStyle(moonLit(d), 13);
+        const tag = corridorTag(item, card.classList.contains('is-today'));
+        card.innerHTML =
+            '<span class="cor-frame">' +
+            `<img class="cor-img" src="${thumbSrc(item)}" data-full="${fullSrc(item)}" alt="" loading="${item.index >= galleryData.length - 3 ? 'eager' : 'lazy'}" decoding="async">` +
+            '</span>' +
+            '<span class="cor-cap"><span class="cor-cap-row"><span class="cor-when">' +
+            `<span class="cor-date">${pad2(d.getMonth() + 1)}.${pad2(d.getDate())}</span>` +
+            `<span class="cor-wd">星期${WEEKDAYS_ZH[d.getDay()]}</span>` +
+            (tag ? `<span class="cor-tag">${escapeHtml(tag)}</span>` : '') +
+            '</span>' +
+            `<span class="cor-moon" aria-hidden="true" style="background:${moon.bg};box-shadow:${moon.shadow}"></span>` +
+            '</span>' +
+            `<span class="cor-title">${escapeHtml(letterParts(item).title)}</span></span>`;
+        const img = card.querySelector('img');
+        const ready = () => {
+            if (!img.naturalWidth) return;
+            img.classList.add('is-loaded');
+            scheduleSharpArt();
+        };
+        img.addEventListener('load', ready);
+        if (img.complete) ready();
+    }
+    function fillNear(index) {
+        for (let i = Math.max(0, index - 6); i <= index + 8; i++) fillCard(corridorItems[i]);
+    }
     function renderCorridor() {
         corridorBuilt = true;
         if (!galleryData.length) {
@@ -805,26 +879,8 @@
                     `<span class="cor-month-count">${monthCounts[key]} 封</span></div>`
                 );
             }
-            const isToday = item.date === todayStr;
-            const moon = moonStyle(moonLit(d), 13);
-            const tag = corridorTag(item, isToday);
-            const title = letterParts(item).title;
-            const src = thumbSrc(item);
-            const label = `${d.getMonth() + 1}月${d.getDate()}日，${title}，在一起的第 ${getDayNumber(d)} 天`;
-            html.push(
-                `<button type="button" class="cor-item${isToday ? ' is-today' : ''}" data-date="${item.date}" aria-label="${escapeHtml(label)}" style="--r:${ratioOf(item).toFixed(4)}">` +
-                '<span class="cor-frame">' +
-                `<img class="cor-img" src="${src}" data-full="${fullSrc(item)}" alt="" loading="${i >= galleryData.length - 3 ? 'eager' : 'lazy'}" decoding="async">` +
-                '</span>' +
-                '<span class="cor-cap"><span class="cor-cap-row"><span class="cor-when">' +
-                `<span class="cor-date">${pad2(d.getMonth() + 1)}.${pad2(d.getDate())}</span>` +
-                `<span class="cor-wd">星期${WEEKDAYS_ZH[d.getDay()]}</span>` +
-                (tag ? `<span class="cor-tag">${escapeHtml(tag)}</span>` : '') +
-                '</span>' +
-                `<span class="cor-moon" aria-hidden="true" style="background:${moon.bg};box-shadow:${moon.shadow}"></span>` +
-                '</span>' +
-                `<span class="cor-title">${escapeHtml(title)}</span></span></button>`
-            );
+            const label = `${d.getMonth() + 1}月${d.getDate()}日，${letterParts(item).title}，在一起的第 ${getDayNumber(d)} 天`;
+            html.push(`<button type="button" class="cor-item${item.date === todayStr ? ' is-today' : ''}" data-date="${item.date}" aria-label="${escapeHtml(label)}" style="--r:${ratioOf(item).toFixed(4)}"></button>`);
         }
         corridorScroll.innerHTML = html.join('');
         corridorItems = [...corridorScroll.querySelectorAll('.cor-item')];
@@ -833,11 +889,6 @@
             return special && special.short !== '第一封';
         });
 
-        const ready = img => {
-            if (!img.naturalWidth) return;
-            img.classList.add('is-loaded');
-            scheduleSharpArt();
-        };
         const intersection = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
             for (const entry of entries) {
                 entry.target.classList.toggle('in-view', entry.intersectionRatio >= .5);
@@ -847,12 +898,8 @@
             scheduleSharpArt();
         }, { root: corridorScroll, threshold: [0, .5] }) : null;
         corridorScroll.classList.toggle('observed', !!intersection);
-        corridorItems.forEach(card => {
-            const img = card.querySelector('img');
-            img.addEventListener('load', () => ready(img));
-            if (img.complete) ready(img);
-            intersection?.observe(card);
-        });
+        fillNear(0);
+        corridorItems.forEach(card => intersection?.observe(card));
 
         activeMonth = null;
         corridorMonths.innerHTML = months.map((mo) =>
@@ -866,7 +913,6 @@
         if (isMobileLayout()) scrollCorridorTo(corridorScroll.querySelector('.cor-item'), false);
         scheduleCorridorMarks();
         syncCorridor();
-
     }
 
     // 拖过的画只需缩略图。停下后给实际可见且分辨率不足的画换上原图。
@@ -880,7 +926,7 @@
             if (currentView !== 'corridor' || rangeHeld || document.hidden) return;
             for (const card of visibleCards) {
                 const img = card.querySelector('img');
-                if (!img.dataset.full || !img.naturalWidth || img.clientWidth * devicePixelRatio <= img.naturalWidth * 1.15) continue;
+                if (!img?.dataset.full || !img.naturalWidth || img.clientWidth * devicePixelRatio <= img.naturalWidth * 1.15) continue;
                 const src = img.dataset.full;
                 img.removeAttribute('data-full');
                 const full = new Image();
@@ -917,6 +963,7 @@
         const left = clamp(corridorTarget(el), 0, corridorMax());
         const previousLeft = corridorScroll.scrollLeft;
         const far = Math.abs(left - previousLeft) > corridorScroll.clientWidth * 1.5;
+        fillNear(corridorItems.indexOf(el.matches('.cor-item') ? el : el.nextElementSibling));
         if (!smooth || reduceMotion()) {
             corridorScroll.scrollLeft = left;
             return;
@@ -937,7 +984,7 @@
         const frame = corridorScroll.getBoundingClientRect();
         for (const card of corridorScroll.children) {
             const box = card.getBoundingClientRect();
-            if (box.right < frame.left || box.left > frame.right || !box.width) continue;
+            if (box.right < frame.left || box.left > frame.right || !box.width || !card.firstChild) continue;
             const copy = card.cloneNode(true);
             copy.removeAttribute('id');
             copy.tabIndex = -1;
@@ -1015,7 +1062,9 @@
         if (!rangeHeld) corridorRange.valueAsNumber = max ? Math.round(left / max * 1000) : 0;
         // 当前走到了哪个月：看视野左边三分之一处是哪一幅（手机上竖排月份是隐藏的，所以按画算）
         const probe = left + corridorScroll.clientWidth * (isMobileLayout() ? 0.5 : 0.35);
-        const here = left <= 1 ? corridorItems[0] : left >= max - 1 ? corridorItems.at(-1) : corridorItems[corridorIndexAt(probe)];
+        const at = left <= 1 ? 0 : left >= max - 1 ? corridorItems.length - 1 : corridorIndexAt(probe);
+        const here = corridorItems[at];
+        fillNear(at);
         const active = here ? here.dataset.date.slice(0, 7) : null;
         if (here && corridorRange.getAttribute('aria-valuetext') !== here.dataset.date) {
             corridorRange.setAttribute('aria-valuetext', here.dataset.date);
@@ -1033,8 +1082,9 @@
             if (on && corridorMonths.scrollWidth > corridorMonths.clientWidth) {
                 const from = chip.offsetLeft - corridorMonths.offsetLeft;
                 const view = corridorMonths.scrollLeft;
-                if (from < view || from + chip.offsetWidth > view + corridorMonths.clientWidth) {
-                    corridorMonths.scrollTo({ left: from - 12, behavior: rangeHeld || reduceMotion() ? 'instant' : 'smooth' });
+                // 两边各有一段淡出，挪到淡出以内才算看得见
+                if (from < view + 20 || from + chip.offsetWidth > view + corridorMonths.clientWidth - 32) {
+                    corridorMonths.scrollTo({ left: from - 28, behavior: rangeHeld || reduceMotion() ? 'instant' : 'smooth' });
                 }
             }
         });
