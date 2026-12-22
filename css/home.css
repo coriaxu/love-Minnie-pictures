@@ -1,0 +1,998 @@
+/* ============================================================
+   首页 · 星夜园林（2026-10 改版）
+
+   - 版式：左边是时间，中间是画，右边是话；手机上话在上、画在下。
+   - 夜空紫做底，全年不变；季节只换强调色（季节标、今天那颗星的光晕）。
+   - 星盘：在一起的每一天是一颗点，按黄金角排成向日葵花盘，越往外越早。
+   - 月轮：月洞窗外一圈 30 颗点，是最近三十天，今天在正上方，逆时针往回。
+   - 字体：霞鹜文楷说话；Bodoni Moda 只给数字和英文小标（@font-face 在 day-6000.css，同样是本地文件）。
+     金色给时间和数字，玫瑰色给"爱"。
+   ============================================================ */
+
+:root {
+    --ink-0: #0d0816;
+    --ink-1: #150d21;
+    --ink-3: #2b1f40;
+    --paper: #f6ede4;
+    --paper-2: rgba(246, 237, 228, 0.72);
+    --paper-3: rgba(246, 237, 228, 0.58);
+    --paper-4: rgba(246, 237, 228, 0.3);
+    --gold: #ecd09a;
+    --gold-2: rgba(236, 208, 154, 0.62);
+    --gold-3: rgba(236, 208, 154, 0.24);
+    --rose: #f3aebf;
+    --accent: #ebc06f;
+    --accent-glow: rgba(235, 192, 111, 0.55);
+    --font: 'LXGW WenKai Screen', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+    --font-num: 'Bodoni Moda', 'LXGW WenKai Screen', serif;
+    /* 星盘直径：手机按屏宽，桌面按屏高（见下方断点） */
+    --disc: clamp(232px, min(88vw, 46svh), 600px);
+    /* 月轮上一颗点的直径 */
+    --dot: max(3px, calc(var(--disc) * 0.0085));
+}
+
+/* 季节只换强调色 */
+body[data-season='spring'] { --accent: #f3aebf; --accent-glow: rgba(243, 174, 191, 0.55); }
+body[data-season='summer'] { --accent: #a8d8c2; --accent-glow: rgba(168, 216, 194, 0.5); }
+body[data-season='autumn'] { --accent: #ebc06f; --accent-glow: rgba(235, 192, 111, 0.55); }
+body[data-season='winter'] { --accent: #c8d6f2; --accent-glow: rgba(200, 214, 242, 0.5); }
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html,
+body {
+    height: 100%;
+}
+
+html {
+    color-scheme: dark;
+    scrollbar-color: rgba(236, 208, 154, 0.26) transparent;
+}
+
+::selection {
+    background: rgba(236, 208, 154, 0.3);
+    color: #fff8ec;
+}
+
+body.home-page {
+    min-height: 100svh;
+    background: radial-gradient(110% 80% at 50% 44%, #28183c 0%, #170e25 55%, var(--ink-0) 100%) fixed;
+    background-color: var(--ink-1);
+    color: var(--paper);
+    font-family: var(--font);
+    font-weight: 400;
+    font-synthesis: none;
+    -webkit-font-smoothing: antialiased;
+    -webkit-text-size-adjust: 100%;
+    /* 正常一屏放得下；系统字号调得很大时仍可以上下滑 */
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+
+/* 不可拆的文字单元（见 js/typeset.js） */
+.ts-u {
+    white-space: nowrap;
+}
+
+.num {
+    font-family: var(--font-num);
+    font-variant-numeric: lining-nums tabular-nums;
+}
+
+.home-sky {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+    pointer-events: none;
+    transition: opacity var(--lm-feedback) var(--lm-ease);
+}
+
+.home {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 100svh;
+    /* 星盘外环的 SVG 比星盘大 15%，窄屏上会伸出屏幕几像素：手机浏览器会因此把整页缩小一点 */
+    overflow-x: clip;
+    padding:
+        max(12px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+}
+
+/* ---------------- 顶栏 ---------------- */
+.home-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 44px;
+    opacity: 0;
+    transition: opacity var(--lm-enter) var(--lm-ease);
+}
+
+.home-mark {
+    font-family: var(--font-num);
+    font-size: 0.76rem;
+    letter-spacing: 0.32em;
+    color: rgba(236, 208, 154, 0.82);
+    white-space: nowrap;
+}
+
+.home-top-end {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.home-top-link {
+    display: none;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 14px;
+    font-size: 1rem;
+    letter-spacing: 0.16em;
+    color: var(--paper-2);
+    text-decoration: none;
+    white-space: nowrap;
+    transition: color var(--lm-feedback) var(--lm-ease);
+}
+
+.home-top-link:hover,
+.home-top-link:focus-visible {
+    color: var(--paper);
+    outline: none;
+}
+
+/* 季节标：只是告诉她现在是哪一季，不可点 */
+.home-season {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 32px;
+    padding: 0 13px;
+    border-radius: 999px;
+    border: 1px solid var(--gold-3);
+    border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+    color: var(--accent);
+    font-size: 0.8rem;
+    letter-spacing: 0.1em;
+    white-space: nowrap;
+}
+
+.home-season[hidden] {
+    display: none;
+}
+
+.home-season svg {
+    width: 11px;
+    height: 11px;
+    fill: currentColor;
+}
+
+.home-archive {
+    display: none;
+    font: inherit;
+    font-size: 0.88rem;
+    letter-spacing: 0.12em;
+    white-space: nowrap;
+    color: var(--paper-2);
+    background: transparent;
+    border: 1px solid var(--gold-3);
+    border-radius: 999px;
+    min-height: 44px;
+    padding: 0 18px;
+    cursor: pointer;
+    transition: color var(--lm-feedback) var(--lm-ease), border-color var(--lm-feedback) var(--lm-ease), background var(--lm-feedback) var(--lm-ease), scale var(--lm-press) var(--lm-ease);
+}
+
+.home-archive:hover,
+.home-archive:focus-visible {
+    color: var(--gold);
+    border-color: var(--gold-2);
+    background: rgba(236, 208, 154, 0.06);
+    outline: none;
+}
+
+.home-archive[hidden] {
+    display: none !important;
+}
+
+/* ---------------- 主体（手机：话 → 星盘 → 转盘按钮） ---------------- */
+.home-main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(14px, 2.6svh, 28px);
+    padding: 6px 0 4px;
+}
+
+.home-time {
+    display: none;
+}
+
+.home-stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: clamp(8px, 1.6svh, 16px);
+}
+
+.home-disc {
+    position: relative;
+    width: var(--disc);
+    height: var(--disc);
+    flex: none;
+    touch-action: none;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+body.is-turning .home-disc {
+    cursor: grabbing;
+}
+
+.home-disc-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    transition: opacity var(--lm-feedback) var(--lm-ease);
+}
+
+.home-spin {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+/* 星盘外的一圈细金线和刻字，像星盘仪的外环 */
+.home-orbit {
+    position: absolute;
+    left: -7.7%;
+    top: -7.7%;
+    width: 115.4%;
+    height: 115.4%;
+    overflow: visible;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity var(--lm-enter) var(--lm-ease);
+}
+
+.home-orbit-line {
+    fill: none;
+    stroke: rgba(236, 208, 154, 0.13);
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+}
+
+.home-orbit-text {
+    display: none;
+    font-family: var(--font-num);
+    font-size: 12px;
+    letter-spacing: 4px;
+    fill: rgba(236, 208, 154, 0.45);
+}
+
+/* 月轮 */
+.home-ring {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.home-ring-dot {
+    position: absolute;
+    width: var(--dot);
+    height: var(--dot);
+    margin: calc(var(--dot) / -2) 0 0 calc(var(--dot) / -2);
+    border-radius: 50%;
+    background-color: rgba(243, 176, 192, 0.82);
+    opacity: 1;
+    transition: transform var(--lm-feedback) var(--lm-ease), background-color var(--lm-feedback) var(--lm-ease), box-shadow var(--lm-feedback) var(--lm-ease);
+}
+
+/* 选中的光圈只转动角度，拖动时直接追随指尖。 */
+.home-ring::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: rotate(var(--dial-angle, 0deg));
+    transition: transform var(--lm-feedback) var(--lm-ease);
+    background: radial-gradient(circle at 50% 24.5%, transparent calc(var(--dot) * 1.5), var(--gold-2) calc(var(--dot) * 1.6), transparent calc(var(--dot) * 1.95));
+}
+body.is-turning .home-ring-dot, body.is-turning .home-ring::after { transition: none; }
+
+.home-ring-dot.is-empty {
+    background-color: rgba(244, 230, 200, 0.22);
+}
+
+.home-ring-dot.is-special {
+    background-color: #f7bccb;
+    transform: scale(1.3);
+}
+
+.home-ring-dot.is-today {
+    background-color: var(--gold);
+    transform: scale(1.45);
+}
+
+.home-ring-dot.is-selected {
+    background-color: #ffe6a8;
+    transform: scale(2.1);
+    box-shadow:
+        0 0 0 calc(var(--dot) * 0.8) rgba(236, 208, 154, 0.16),
+        0 0 calc(var(--dot) * 3.5) var(--accent-glow);
+}
+
+/* 月洞窗外的金线：平时是一圈淡金，按住时沿窗边走一圈 */
+.home-moon-halo {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: calc(44% + 10px);
+    height: calc(44% + 10px);
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: var(--gold-3);
+    box-shadow: 0 0 12px rgba(236, 208, 154, .06);
+    pointer-events: none;
+}
+
+.home-moon-halo svg {
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+    fill: none;
+    stroke: var(--gold);
+    stroke-width: 2;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    transition: stroke-dashoffset var(--lm-feedback) var(--lm-ease);
+}
+
+/* 月洞窗 */
+.home-moon {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 44%;
+    height: 44%;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    overflow: hidden;
+    display: block;
+    /* 画还没来时，窗里是一轮暖色满月 */
+    background: radial-gradient(circle at 42% 38%, #fff8e7 0%, #f6e4bf 36%, #dcc091 70%, #b99670 100%);
+    box-shadow: 0 0 44px rgba(236, 208, 154, 0.2), 0 0 140px rgba(236, 208, 154, 0.08);
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    isolation: isolate;
+}
+
+.home-moon-art, .home-moon-clear {
+    position: absolute;
+    inset: -8%;
+    background-size: cover;
+    background-position: center;
+    opacity: 0;
+    transition: opacity var(--lm-feedback) var(--lm-ease);
+}
+
+.home-moon-art { filter: blur(var(--moon-blur, 6px)) saturate(1.06) brightness(.92); }
+.home-moon.has-art .is-current { opacity: 1; }
+.home-moon.has-art.is-swapping .is-current { opacity: .65; }
+.home-moon-clear { background-image: var(--art); }
+
+
+/* 窗纸：中心透一点光，四周略暗，再叠一层极淡的纸纹 */
+.home-moon-paper {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background:
+        radial-gradient(circle at 50% 42%, rgba(255, 250, 240, 0.12) 0%, rgba(255, 250, 240, 0) 56%, rgba(14, 8, 23, 0.3) 100%),
+        url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)' opacity='0.35'/%3E%3C/svg%3E");
+    background-size: cover, 160px 160px;
+    mix-blend-mode: soft-light;
+    box-shadow:
+        inset 0 0 0 1px rgba(255, 248, 230, 0.18),
+        inset 0 0 38px rgba(14, 8, 23, 0.42);
+    opacity: 1;
+    transition: opacity var(--lm-feedback) var(--lm-ease);
+}
+
+/* 按住时共用一只钟，松手从当前进度退回，不逐帧重算模糊。 */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .home-moon.has-art:not(.is-swapping):hover .home-moon-clear { opacity: .26; }
+}
+.is-holding .home-moon-halo svg { stroke-dashoffset: 0; }
+.is-holding .home-moon .home-moon-paper { opacity: 0; }
+.is-holding .home-moon.has-art:not(.is-swapping) .home-moon-clear { opacity: 1; }
+.is-holding :is(.home-moon-halo svg, .home-moon-clear, .home-moon-paper) {
+    transition-duration: var(--hold-time);
+    transition-timing-function: linear;
+}
+
+.home-moon:focus-visible {
+    outline: 1px solid var(--gold);
+    outline-offset: 8px;
+}
+
+/* ---------------- 手机：前一天 / 提示 / 后一天 ---------------- */
+.home-dial {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: min(100%, calc(var(--disc) + 24px));
+}
+
+.home-dial-btn {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 1px solid rgba(236, 208, 154, 0.26);
+    background: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: opacity var(--lm-feedback) var(--lm-ease), border-color var(--lm-feedback) var(--lm-ease), scale var(--lm-press) var(--lm-ease);
+}
+
+.home-dial-btn svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: var(--gold);
+    stroke-width: 1.4;
+}
+
+.home-dial-btn:disabled {
+    opacity: 0.3;
+    cursor: default;
+}
+
+.home-dial-btn:focus-visible {
+    outline: none;
+    border-color: var(--gold);
+}
+
+.home-dial-hint {
+    flex: 1;
+    min-height: 46px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    text-align: center;
+    font-size: 0.8rem;
+    line-height: 1.6;
+    letter-spacing: 0.06em;
+    color: var(--paper-3);
+}
+
+body.is-away .home-hint-idle {
+    display: none;
+}
+
+.home-back {
+    font: inherit;
+    font-size: 0.88rem;
+    letter-spacing: 0.12em;
+    white-space: nowrap;
+    color: var(--gold);
+    background: rgba(236, 208, 154, 0.06);
+    border: 1px solid var(--gold-2);
+    border-radius: 999px;
+    min-height: 40px;
+    padding: 0 20px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background var(--lm-feedback) var(--lm-ease), border-color var(--lm-feedback) var(--lm-ease), scale var(--lm-press) var(--lm-ease);
+}
+
+.home-back:hover,
+.home-back:focus-visible {
+    background: rgba(236, 208, 154, 0.14);
+    border-color: var(--gold);
+    outline: none;
+}
+
+.home-back[hidden] {
+    display: none !important;
+}
+
+/* ---------------- 文字 ---------------- */
+.home-words {
+    order: -1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    text-align: center;
+    max-width: 36em;
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity var(--lm-enter) var(--lm-ease), transform var(--lm-enter) var(--lm-ease);
+}
+
+.home-greet {
+    font-weight: 400;
+    font-size: clamp(1.32rem, 6.4vw, 2.3rem);
+    line-height: 1.5;
+    letter-spacing: 0.04em;
+    text-wrap: balance;
+}
+
+.home-meta {
+    font-size: clamp(0.8rem, 3.4vw, 1rem);
+    line-height: 1.8;
+    letter-spacing: 0.06em;
+    color: var(--paper-3);
+    text-wrap: balance;
+}
+
+.home-meta .ts-sep {
+    color: var(--paper-4);
+}
+
+.home-meta .num {
+    color: var(--gold);
+}
+
+.home-cta {
+    display: none;
+    align-items: center;
+    gap: 14px;
+    margin-top: 12px;
+    min-height: 54px;
+    padding: 0 30px;
+    border-radius: 999px;
+    border: 1px solid var(--gold-2);
+    background: rgba(236, 208, 154, 0.06);
+    color: var(--gold);
+    font-size: 1.06rem;
+    letter-spacing: 0.16em;
+    text-decoration: none;
+    white-space: nowrap;
+    -webkit-tap-highlight-color: transparent;
+    transition: background var(--lm-feedback) var(--lm-ease), border-color var(--lm-feedback) var(--lm-ease), transform var(--lm-feedback) var(--lm-ease), scale var(--lm-press) var(--lm-ease);
+}
+
+.home-cta svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: var(--gold);
+    stroke-width: 1.4;
+    transition: transform var(--lm-feedback) var(--lm-ease);
+}
+
+.home-cta:hover,
+.home-cta:focus-visible {
+    background: rgba(236, 208, 154, 0.14);
+    border-color: var(--gold);
+    outline: none;
+}
+
+.home-cta:hover svg {
+    transform: translateX(3px);
+}
+
+.home-words .home-back {
+    display: none;
+}
+
+.home-back-quiet {
+    background: transparent;
+    border-color: var(--gold-3);
+    color: var(--paper-2);
+}
+
+.home-assist { display: none; }
+.home-hints {
+    display: none;
+    list-style: none;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.home-hints li {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    white-space: nowrap;
+    font-size: 0.88rem;
+    letter-spacing: 0.04em;
+    color: var(--paper-3);
+}
+
+.home-hints svg {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: var(--gold-2);
+    stroke-width: 1.3;
+}
+
+/* 系统开了"减少动态效果"：没有按住散雾，只保留点开 */
+body.is-reduced .home-hint-hold {
+    display: none;
+}
+
+/* ---------------- 时间（桌面左栏） ---------------- */
+.home-time {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 14px;
+    text-align: right;
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity var(--lm-enter) var(--lm-ease), transform var(--lm-enter) var(--lm-ease);
+}
+
+.home-time-label {
+    font-size: 1rem;
+    letter-spacing: 0.24em;
+    color: var(--paper-3);
+}
+
+.home-time-num {
+    font-family: var(--font-num);
+    font-size: clamp(5.4rem, 8.4vw, 7.8rem);
+    line-height: 0.9;
+    letter-spacing: -0.01em;
+    color: var(--gold);
+    font-variant-numeric: lining-nums tabular-nums;
+}
+
+/* 一位一格：格子留出上下余量再收回，Bodoni 的笔画不会被裁 */
+.home-time-num .hd {
+    display: inline-block;
+    overflow: hidden;
+    padding: 0.1em 0;
+    margin: -0.1em 0;
+    vertical-align: top;
+}
+
+.home-time-num .hd-in {
+    display: inline-block;
+    transform: translateY(8px);
+    transition: transform var(--lm-enter) var(--lm-ease);
+}
+
+body.is-ready .home-time-num .hd-in,
+body.is-reduced .home-time-num .hd-in {
+    transform: none;
+}
+
+.home-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+.home-time-since {
+    font-size: 0.94rem;
+    letter-spacing: 0.12em;
+    color: var(--paper-3);
+}
+
+.home-time-since .num {
+    letter-spacing: 0.06em;
+}
+
+.home-time-rule {
+    width: 48px;
+    height: 1px;
+    background: rgba(236, 208, 154, 0.32);
+    margin: 14px 0 6px;
+}
+
+.home-time-letter {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.94rem;
+    color: rgba(246, 237, 228, 0.78);
+}
+
+.home-time-letter[hidden] {
+    display: inline-flex;
+    visibility: hidden;
+}
+
+.home-time-letter .num {
+    color: var(--rose);
+}
+
+.home-heart {
+    width: 14px;
+    height: 14px;
+    fill: var(--rose);
+}
+
+.home-time-moon {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.88rem;
+    letter-spacing: 0.06em;
+    color: var(--paper-3);
+}
+
+/* 那天的真实月相：box-shadow 由 js/home.js 按月龄算 */
+.home-moon-phase {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--ink-3);
+}
+
+/* ---------------- 底部 ---------------- */
+.home-foot-nav {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding-top: 6px;
+}
+
+.home-foot-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 14px;
+    font: inherit;
+    font-size: 0.94rem;
+    letter-spacing: 0.14em;
+    color: var(--paper-2);
+    background: none;
+    border: 0;
+    text-decoration: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.home-foot-link[hidden] {
+    display: none;
+}
+
+.home-foot-link + .home-foot-link::before {
+    content: '·';
+    color: var(--paper-4);
+    margin: 0 14px 0 -14px;
+}
+
+.home-foot {
+    display: none;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0 6px;
+    font-size: 0.82rem;
+    letter-spacing: 0.08em;
+    color: var(--paper-3);
+}
+
+.home-noscript {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 40px;
+    text-align: center;
+    z-index: 2;
+}
+
+.home-noscript a {
+    color: var(--gold);
+}
+
+/* ---------------- 入场与拆开 ---------------- */
+body.is-ready .home-top,
+body.is-ready .home-words,
+body.is-ready .home-time,
+body.is-ready .home-orbit {
+    opacity: 1;
+    transform: none;
+}
+
+/* ---------------- 横屏手机：星盘在左，文字在右 ---------------- */
+@media (orientation: landscape) and (max-height: 540px) {
+    :root {
+        --disc: min(72svh, 40vw);
+    }
+
+    .home-cta { min-width: min(14.6rem, 45vw); justify-content: center; }
+    .home-main {
+        flex-direction: row;
+        gap: 6vw;
+    }
+
+    .home-words {
+        order: 0;
+        align-items: flex-start;
+        text-align: left;
+    }
+
+    .home-dial,
+    .home-foot-nav {
+        display: none;
+    }
+
+    .home-cta,
+    .home-top-link,
+    .home-top .home-archive {
+        display: inline-flex;
+        align-items: center;
+    }
+}
+
+/* ---------------- 桌面：左边是时间，中间是画，右边是话 ---------------- */
+@media (min-width: 1180px) and (min-height: 600px) {
+    :root {
+        --disc: clamp(400px, min(38vw, 58svh), 600px);
+    }
+
+    .home {
+        padding-left: 48px;
+        padding-right: 48px;
+        padding-top: max(18px, env(safe-area-inset-top));
+    }
+
+    .home-top {
+        min-height: 60px;
+    }
+
+    .home-mark {
+        font-size: 0.94rem;
+        letter-spacing: 0.34em;
+    }
+
+    .home-top-link,
+    .home-top .home-archive {
+        display: inline-flex;
+        align-items: center;
+    }
+
+    .home-season {
+        height: 44px;
+        padding: 0 16px;
+        font-size: 0.88rem;
+    }
+
+    .home-main {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+        align-items: center;
+        column-gap: clamp(40px, 4.5vw, 72px);
+        padding: 0;
+    }
+
+    .home-time {
+        display: flex;
+        justify-self: end;
+    }
+
+    .home-stage {
+        grid-column: 2;
+    }
+
+    .home-disc {
+        margin: calc(var(--disc) * 0.077) 0;
+    }
+
+    .home-orbit-text {
+        display: inline;
+    }
+
+    .home-dial {
+        display: none;
+    }
+
+    .home-words {
+        order: 0;
+        grid-column: 3;
+        justify-self: start;
+        align-items: flex-start;
+        text-align: left;
+        gap: 18px;
+        max-width: 22em;
+    }
+
+    .home-greet {
+        font-size: clamp(1.8rem, 2.4vw, 2.4rem);
+        line-height: 1.45;
+    }
+
+    .home-greet .ts-u {
+        display: block;
+    }
+
+    .home-greet wbr {
+        display: none;
+    }
+
+    .home-meta {
+        font-size: 1rem;
+        letter-spacing: 0.08em;
+    }
+
+    .home-meta-days {
+        display: none;
+    }
+
+    .home-cta {
+        display: inline-flex;
+    }
+
+    .home-cta { min-width: 14.6rem; justify-content: center; }
+    .home-assist { display: grid; align-items: center; justify-items: start; min-height: 64px; }
+    .home-assist > * { grid-area: 1 / 1; }
+    .is-away .home-hints { visibility: hidden; }
+    .home-words .home-back:not([hidden]) {
+        display: inline-flex;
+        align-items: center;
+    }
+
+    .home-hints {
+        display: flex;
+    }
+
+    .home-foot-nav {
+        display: none;
+    }
+
+    .home-foot {
+        display: flex;
+    }
+}
+
+@media (max-width: 360px) {
+    .home-dial-hint { font-size: .74rem; letter-spacing: .02em; }
+    .home-greet { font-size: 6vw; }
+}
+.home-top-link, .home-foot-link {
+    transition: color var(--lm-feedback) var(--lm-ease), scale var(--lm-press) var(--lm-ease);
+}
+.home-top-link:focus-visible, .home-foot-link:focus-visible {
+    outline: 1px solid var(--gold);
+    outline-offset: 3px;
+}
+.home-dial-btn:enabled:hover { border-color: var(--gold-2); }
+.home-time-letter, .home-meta-days { font-variant-numeric: tabular-nums; }
+#home-image-caption { overflow-wrap: anywhere; max-width: min(88vw, 22em); }
+.retry-link {
+    color: inherit;
+    background: transparent;
+    border: 0;
+    padding: .5rem;
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+}

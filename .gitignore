@@ -1,0 +1,20 @@
+# 这个仓库是公开的，只放网站本身。
+# 笔记、协作约定、设计稿和候选画留在本地：新文件默认不进仓库，要发布的在下面放行。
+/*
+!/.gitignore
+!/.nojekyll
+!/404.html
+!/gallery.html
+!/index.html
+!/moments.html
+!/manifest.webmanifest
+!/data.json
+!/assets/
+!/css/
+!/fonts/
+!/images/
+!/js/
+!/tools/
+*.md
+.DS_Store
+__pycache__/

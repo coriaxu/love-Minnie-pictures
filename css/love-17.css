@@ -1,0 +1,145 @@
+/* 恋爱纪念日 · 星座连线（js/love-17.js） */
+
+.l17-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+/* 连线时星盘暗下去，只留金星；连完回来一半，让金线看得见 */
+body.l17-waiting .home-disc-canvas { opacity: 0.42; transition: opacity 1000ms var(--lm-in-out); }
+body.l17-playing .home-disc-canvas { opacity: 0.22; transition: opacity 900ms var(--lm-in-out); }
+body.l17-done .home-disc-canvas { opacity: 0.6; transition-duration: 1400ms; }
+body.l17-playing .home-ring-dot:not(.is-today) { opacity: 0.35; transition: opacity 900ms var(--lm-in-out); }
+body.l17-done .home-ring-dot { transition: opacity 1400ms var(--lm-in-out), transform var(--lm-feedback) var(--lm-ease), background-color var(--lm-feedback) var(--lm-ease), box-shadow var(--lm-feedback) var(--lm-ease); }
+
+/* 今天那颗：连到时亮一下，之后一整天带一圈光 */
+body.l17-done .home-ring-dot.is-today {
+    box-shadow: 0 0 0 calc(var(--dot) * 0.9) rgba(236, 208, 154, 0.14), 0 0 calc(var(--dot) * 4) rgba(255, 220, 150, 0.7);
+}
+body.l17-arrive .home-ring-dot.is-today {
+    animation: l17-today 1500ms var(--lm-ease) both;
+}
+@keyframes l17-today {
+    0% { transform: scale(1.45); box-shadow: 0 0 0 0 rgba(255, 226, 160, 0.6), 0 0 0 rgba(255, 220, 150, 0); }
+    30% { transform: scale(3.2); box-shadow: 0 0 0 calc(var(--dot) * 3) rgba(255, 226, 160, 0), 0 0 calc(var(--dot) * 9) rgba(255, 220, 150, 0.95); }
+    100% { transform: scale(1.45); box-shadow: 0 0 0 calc(var(--dot) * 0.9) rgba(236, 208, 154, 0.14), 0 0 calc(var(--dot) * 4) rgba(255, 220, 150, 0.7); }
+}
+
+/* 月洞窗外那圈金线跟着暖起来 */
+body.l17-done .home-moon-halo {
+    transition: box-shadow 1400ms var(--lm-ease);
+    box-shadow: 0 0 22px rgba(236, 208, 154, .2), 0 0 90px rgba(236, 192, 111, 0.12);
+}
+body.l17-arrive .home-moon-halo {
+    animation: l17-halo 1500ms var(--lm-ease) both;
+}
+@keyframes l17-halo {
+    0% { box-shadow: 0 0 12px rgba(236, 208, 154, 0.06); }
+    35% { box-shadow: 0 0 46px rgba(255, 222, 160, 0.55), 0 0 140px rgba(236, 192, 111, 0.3); }
+    100% { box-shadow: 0 0 22px rgba(236, 208, 154, 0.2), 0 0 90px rgba(236, 192, 111, 0.12); }
+}
+
+/* 开始按钮：月洞窗正中一枚玻璃小签 */
+.l17-start {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    z-index: 6;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5em;
+    padding: 0.78em 1.45em 0.78em 1.2em;
+    border: 1px solid rgba(236, 208, 154, 0.62);
+    border-radius: 999px;
+    background: rgba(24, 14, 38, 0.66);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    color: #ffeec8;
+    font: inherit;
+    font-size: clamp(0.92rem, 3.8vw, 1.06rem);
+    letter-spacing: 0.16em;
+    white-space: nowrap;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    translate: -50% -50%;
+    opacity: 0;
+    scale: 0.96;
+    box-shadow: 0 0 0 0 rgba(236, 208, 154, 0.35), 0 8px 26px rgba(8, 4, 16, 0.5);
+    transition: opacity var(--lm-enter) var(--lm-ease), scale var(--lm-enter) var(--lm-ease), background-color var(--lm-feedback) var(--lm-ease);
+}
+.l17-start.is-shown { opacity: 1; scale: 1; }
+.l17-start svg { width: 1.05em; height: 1.05em; fill: var(--gold, #ecd09a); }
+.l17-start:hover { background: rgba(40, 24, 60, 0.78); }
+.l17-start:focus-visible { outline: 1px solid var(--gold, #ecd09a); outline-offset: 5px; }
+@media (prefers-reduced-motion: no-preference) {
+    .l17-start.is-shown { animation: l17-breathe 2.6s var(--lm-in-out) 700ms 1; }
+}
+@keyframes l17-breathe {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(236, 208, 154, 0.32), 0 8px 26px rgba(8, 4, 16, 0.5); }
+    50% { box-shadow: 0 0 0 10px rgba(236, 208, 154, 0), 0 0 28px rgba(255, 220, 150, 0.35), 0 8px 26px rgba(8, 4, 16, 0.5); }
+}
+
+/* 小注 */
+.l17-note {
+    margin: 0.2em 0 0;
+    font-size: clamp(0.74rem, 3.1vw, 0.9rem);
+    line-height: 1.7;
+    letter-spacing: 0.06em;
+    color: rgba(236, 208, 154, 0.72);
+    text-wrap: balance;
+    opacity: 0;
+    transform: translateY(4px);
+    transition: opacity var(--lm-enter) var(--lm-ease), transform var(--lm-enter) var(--lm-ease);
+}
+.l17-note.is-shown { opacity: 1; transform: none; }
+
+/* 金星卡片 */
+.l17-card {
+    position: absolute;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25em;
+    width: max-content;
+    max-width: min(15em, 62vw);
+    padding: 0.8em 1em 0.85em;
+    border-radius: 12px;
+    background: rgba(28, 17, 42, 0.82);
+    border: 1px solid rgba(236, 208, 154, 0.32);
+    box-shadow: 0 10px 30px rgba(8, 4, 16, 0.55), 0 0 24px rgba(236, 192, 111, 0.12);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    color: var(--paper, #fff8ec);
+    text-align: left;
+    pointer-events: auto;
+    opacity: 0;
+    transition: opacity var(--lm-feedback) var(--lm-ease), translate var(--lm-enter) var(--lm-ease);
+    translate: 0 4px;
+}
+.l17-card.is-open { opacity: 1; translate: 0 0; }
+
+.l17-card-year {
+    font-family: var(--font-num, serif);
+    font-size: 1.35rem;
+    line-height: 1.1;
+    color: var(--gold, #ecd09a);
+}
+.l17-card-md { font-size: 0.62em; opacity: 0.7; margin-left: 0.1em; }
+.l17-card-ord {
+    font-size: 0.78rem;
+    letter-spacing: 0.12em;
+    color: rgba(236, 208, 154, 0.7);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .l17-note, .l17-card, .l17-start { transition: none; }
+    .l17-replay { display: none; }
+}
+
+/* 收起的按钮和卡片不能再挡住月洞窗和星盘（display 规则会盖掉 hidden 属性） */
+.l17-start[hidden],
+.l17-card[hidden] { display: none; }
+.l17-start:not(.is-shown) { pointer-events: none; }
