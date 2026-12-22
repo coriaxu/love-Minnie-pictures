@@ -18,7 +18,9 @@
     const params = new URLSearchParams(window.location.search);
     const {
         preference = matchMedia('(prefers-reduced-motion: reduce)'),
-        play, rhythm = { feedback: 160 }, enter = () => {}, settle = () => {}, stop = () => {}
+        rhythm = { press: 90, leave: 120, feedback: 160, enter: 220, travel: 460 }, styleOf,
+        play = () => {}, enter = () => {}, settle = () => {}, stop = () => {},
+        part = () => () => {}, swap = (el, update) => update(), glide, halt = () => {}, pose = () => null
     } = window.LoveMotion || {};
     const reduceMotion = () => preference.matches;
 
@@ -124,6 +126,10 @@
         if (event.target instanceof HTMLImageElement) event.target.classList.add('is-loaded');
     }, true);
 
+    const lightLoaded = root => root.querySelectorAll('img').forEach(img => {
+        if (img.complete && img.naturalWidth) img.classList.add('is-loaded');
+    });
+
     // 目录里记着每幅画的宽高，画还没下载就能按真比例排版
     const ratioOf = (item) => item.width / item.height || 16 / 9;
 
@@ -160,12 +166,17 @@
                 layer.appendChild(canvas);
             }
         }
-        const front = layer.classList.contains('show-top');
-        const ctx = layer.children[front ? 0 : 1].getContext('2d');
-        if (!ctx) return;
-        ctx.drawImage(image, 0, 0, 6, 6);
-        layer.dataset.src = image.src;
-        layer.classList.toggle('show-top', !front);
+        const src = layer.dataset.src = image.src;
+        const paint = tint => {
+            if (layer.dataset.src !== src) return;
+            const front = layer.classList.contains('show-top');
+            layer.children[front ? 0 : 1].getContext('2d')?.drawImage(tint, 0, 0, 6, 6);
+            layer.classList.toggle('show-top', !front);
+        };
+        // 直接把整张画交给画布，浏览器会在主线程把原图再解一遍码，翻页会卡一下。从缓存里取出来，在后台解好再画。
+        // 只有 Safari 无痕模式会因此多下一次，它没有磁盘缓存，也不理会 only-if-cached。
+        fetch(src, { cache: 'only-if-cached', mode: 'same-origin' }).then(res => res.ok ? res.blob() : Promise.reject()).then(blob => createImageBitmap(blob))
+            .then(tint => { paint(tint); tint.close(); }, () => { if (image.src === src) paint(image); });
     }
 
     // ============================================================
@@ -229,14 +240,10 @@
             }
         }
         const s = SEASONS[theme];
-        const icon = seasonBtn.querySelector('use');
-        if (persist && changed) {
-            enter(icon.parentElement, 0, 2);
-            enter($('season-label'), 0, 2);
-            if (currentView === 'calendar') enter(calGrid.querySelector('.is-today .cal-win'));
-        }
-        icon.setAttribute('href', `#i-${theme}`);
-        $('season-label').textContent = `${s.name} · ${s.flower}`;
+        const flower = seasonBtn.querySelector('svg');
+        const turn = persist && changed ? swap : (el, update) => update();
+        turn(flower, () => flower.firstElementChild.setAttribute('href', `#i-${theme}`), 0, 6);
+        turn($('season-label'), () => { $('season-label').textContent = `${s.name} · ${s.flower}`; }, 0, 6);
         seasonBtn.setAttribute('aria-label', `季节：${s.name}，${s.flower}。点开换季节`);
         seasonOptions.querySelectorAll('.season-opt').forEach((btn) => {
             btn.setAttribute('aria-checked', String(btn.dataset.season === seasonChoice));
@@ -278,7 +285,8 @@
         applySeason(btn.dataset.season);
         clearTimeout(seasonDismiss);
         if (reduceMotion()) closeSeasonSheet();
-        else seasonDismiss = setTimeout(closeSeasonSheet, rhythm.feedback);
+        // 勾选亮起来，看清了再收
+        else seasonDismiss = setTimeout(closeSeasonSheet, rhythm.enter + rhythm.press);
     });
     seasonSheet.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
@@ -310,6 +318,37 @@
             }
         }
     });
+
+    // 手机上面板从底部升起，也能从标题那一条往下拉走
+    const seasonHead = seasonSheet.querySelector('.season-head');
+    let sheetPull = null;
+    seasonHead.addEventListener('pointerdown', e => {
+        if (!isMobileLayout() || !e.isPrimary || e.button !== 0 || e.target.closest('button') || reduceMotion()) return;
+        sheetPull = { id: e.pointerId, y: e.clientY, last: e.clientY, at: e.timeStamp, speed: 0 };
+        try { seasonHead.setPointerCapture(e.pointerId); } catch { /* 手指已经离开 */ }
+    });
+    seasonHead.addEventListener('pointermove', e => {
+        if (sheetPull?.id !== e.pointerId) return;
+        const span = e.timeStamp - sheetPull.at;
+        if (span > 0) sheetPull.speed = sheetPull.speed * .4 + (e.clientY - sheetPull.last) / span * .6;
+        Object.assign(sheetPull, { last: e.clientY, at: e.timeStamp });
+        const down = Math.max(0, e.clientY - sheetPull.y);
+        seasonSheet.classList.add('is-pulled');
+        seasonSheet.style.transform = `translateY(${down}px)`;
+        seasonOverlay.style.opacity = 1 - down / seasonSheet.offsetHeight;
+    });
+    const releaseSheet = e => {
+        if (sheetPull?.id !== e.pointerId) return;
+        const down = sheetPull.last - sheetPull.y;
+        const speed = e.timeStamp - sheetPull.at > 60 ? 0 : sheetPull.speed;
+        sheetPull = null;
+        seasonSheet.classList.remove('is-pulled');
+        seasonSheet.style.removeProperty('transform');
+        seasonOverlay.style.removeProperty('opacity');
+        if (e.type === 'pointerup' && speed > -.1 && (down > seasonSheet.offsetHeight * .25 || speed > .5)) closeSeasonSheet();
+    };
+    seasonHead.addEventListener('pointerup', releaseSheet);
+    seasonHead.addEventListener('pointercancel', releaseSheet);
 
     renderSeasonOptions();
     applySeason(seasonChoice, { persist: false });
@@ -412,68 +451,90 @@
     }
 
     // ------------------------------------------------------------
-    // 画的位移转场（View Transition）：同一幅画从一处挪到另一处、大小跟着变，其余整页交叉淡化。
-    //   vt-detail：点开看画 / 关上看画（从点的那张图放大进画框，关上落回去）
-    // 不支持、减少动态效果、或页面在后台时直接换。
+    // 画从哪来、回哪去：点开时，那张小图自己长成大图；关上时，它落回原来的格子。
+    // 在动的始终是看画里的这一张图，半路再按，就从眼前的样子掉头。
     // ------------------------------------------------------------
-    const canMorph = () => !!document.startViewTransition && !reduceMotion() && !document.hidden;
-    let morph = null;
-    function cancelMorph(finishUpdate = false) {
-        if (!morph) return;
-        const old = morph;
-        morph = null;
-        old.transition.skipTransition();
-        old.clear();
-        if (finishUpdate) old.apply();
-    }
-    function morphArt(fromEl, update, toEl) {
-        cancelMorph();
-        if (!canMorph() || !fromEl) {
-            update();
-            return;
-        }
-        const root = document.documentElement;
-        let target, applied = false;
-        const apply = () => {
-            if (applied) return;
-            applied = true;
-            update();
-        };
-        const clear = () => {
-            fromEl.style.viewTransitionName = '';
-            if (target) target.style.viewTransitionName = '';
-            root.classList.remove('vt-detail');
-        };
-        root.classList.add('vt-detail');
-        fromEl.style.viewTransitionName = 'lm-art';
-        const transition = document.startViewTransition(() => {
-            if (morph?.transition !== transition) return;
-            fromEl.style.viewTransitionName = '';
-            apply();
-            target = toEl();
-            if (target) target.style.viewTransitionName = 'lm-art';
-        });
-        morph = { transition, clear, apply };
-        // 原生转场被后一次操作打断时，ready 按规范会拒绝。
-        transition.ready.catch(error => {
-            if (error.name !== 'AbortError') console.warn('画框转场已降级', error);
-        });
-        transition.finished.finally(() => {
-            if (morph?.transition !== transition) return;
-            morph = null;
-            clear();
-        });
+    const canMove = () => !!glide && !reduceMotion() && !document.hidden;
+    // 完全展开的姿态。窗比画框大出 160px，画框的投影才不会被裁掉
+    const OPEN = { x: 0, y: 0, s: 1, top: -160, side: -160, round: 0 };
+    const isOpen = () => detailModal.classList.contains('open');
+    const isLanding = () => detailModal.classList.contains('is-landing');
+    let pulled = null; // 手指正把画往下拉时的姿态
+    const artPose = () => pose(detailImage) || pulled || OPEN;
+
+    // 画飞出去以后，原来的格子先空着，免得同一幅画出现两次
+    let vacant = null;
+    function vacate(el) {
+        const img = el && (el.matches('img') ? el : el.querySelector('img'));
+        if (vacant === img) return;
+        vacant?.style.removeProperty('visibility');
+        vacant = img || null;
+        if (img) img.style.visibility = 'hidden';
     }
 
-    // 打开某一封：选中它，再打开看画；fromEl 是点的那张图，画会从它那儿放大进画框
+    // 看画里的大图要缩到多小、裁成什么形状，才正好盖住 el 这一格
+    function poseOver(el) {
+        const box = el.getBoundingClientRect();
+        const now = detailImage.getBoundingClientRect();
+        const w = detailImage.offsetWidth, h = detailImage.offsetHeight;
+        if (!box.width || !w) return null;
+        const at = artPose();
+        const edge = frameEdge();
+        const s = Math.max(box.width / (w - edge), box.height / (h - edge));
+        const seen = { w: box.width / s, h: box.height / s };
+        const round = el.closest('.cal-win, .cal-special-item, .ruler-day');
+        return {
+            x: box.x + box.width / 2 - (now.x + now.width / 2 - at.x),
+            y: box.y + box.height / 2 - (now.y + now.height / 2 - at.y),
+            s,
+            top: (h - seen.h) / 2,
+            side: (w - seen.w) / 2,
+            round: round ? Math.min(seen.w, seen.h) / 2 : 2 / s
+        };
+    }
+
+    let flight = Promise.resolve();
+    // 展开到位（也用于拉到一半又松手、收到一半又点开）
+    function unfold(from, velocity) {
+        detailImage.style.removeProperty('transform');
+        pulled = null;
+        flight = glide(detailImage, OPEN, { from, velocity }).then(arrived => {
+            if (!arrived) return;
+            halt(detailImage);
+            vacate(null);
+        });
+    }
+    // 收起完成：弹窗撤走，格子里的画回来
+    function putDown() {
+        vacate(null);
+        halt(detailImage);
+        stop(detailImage);
+        detailImage.style.removeProperty('transform');
+        detailModal.classList.remove('is-landing');
+    }
+
+    // 打开某一封；fromEl 是点的那张小图。没有小图就在原地淡入
     function openItem(item, fromEl) {
         if (!item) return;
-        const run = () => {
-            selectDate(item.dateObj);
-            openDetail(item);
-        };
-        if (fromEl && !detailModal.classList.contains('open')) morphArt(fromEl, run, () => detailImage);
-        else run();
+        if (isOpen()) return swapLetter(item);
+        const back = isLanding() && detailImage.dataset.date === item.date && pose(detailImage);
+        if (isLanding() && !back) {
+            shed();
+            putDown();
+        }
+        stop(detailImage);
+        const source = fromEl?.matches('img') ? fromEl : fromEl?.querySelector('img');
+        const src = back ? detailImage.getAttribute('src') : source?.naturalWidth ? source.getAttribute('src') : undefined;
+        showLetter(item, src);
+        if (source?.naturalWidth) detailImage.classList.remove('is-waiting');
+        if (!canMove()) return;
+        const from = back || fromEl && poseOver(fromEl);
+        if (from) {
+            vacate(fromEl || vacant);
+            unfold(from);
+        } else if (detailImage.naturalWidth) {
+            play(detailImage, [{ opacity: 0, scale: .97 }, { opacity: 1, scale: 1 }], 'enter');
+        }
     }
 
     // ============================================================
@@ -657,7 +718,8 @@
         layoutHero();
         if (entering) {
             heroEntered = true;
-            enter(heroEl.querySelector('.hero-letter-col'), 0, 6, 'enter');
+            enter(heroEl.querySelector('.hero-letter-col'), 0, 6);
+            enter($('today-hero-ruler'), 0, 6);
         }
         return item;
     }
@@ -667,15 +729,14 @@
     $('today-hero-open').addEventListener('click', openHero);
     $('today-hero-ruler').addEventListener('click', (event) => {
         const btn = event.target.closest('button[data-date]');
-        if (btn) openItem(dataByDate[btn.dataset.date]);
+        if (btn) openItem(dataByDate[btn.dataset.date], btn.querySelector('.ruler-moon'));
     });
 
     function imageRetry(img, button, src) {
         button.hidden = true;
         img.setAttribute('aria-busy', 'true');
         img.onerror = () => {
-            if (img === detailImage && !pendingDate) setLoading(false);
-            if (img !== detailImage) setHeroLoading(false);
+            setHeroLoading(false);
             img.classList.remove('is-veiled');
             img.classList.add('has-failed');
             img.setAttribute('aria-busy', 'false');
@@ -686,8 +747,7 @@
             button.hidden = true;
             img.classList.remove('has-failed');
             img.setAttribute('aria-busy', 'true');
-            if (img === detailImage) setLoading(true);
-            else setHeroLoading(true);
+            setHeroLoading(true);
             img.src = src;
         };
     }
@@ -824,9 +884,10 @@
                 const src = img.dataset.full;
                 img.removeAttribute('data-full');
                 const full = new Image();
-                full.onload = () => { if (visibleCards.has(card)) img.src = src; else img.dataset.full = src; };
-                full.onerror = () => { img.dataset.full = src; };
                 full.src = src;
+                // 先在后台解好码再换，滚动时不会卡在这一下
+                full.decode().then(() => { if (visibleCards.has(card)) img.src = src; else img.dataset.full = src; })
+                    .catch(() => { img.dataset.full = src; });
             }
         }, 140);
     }
@@ -849,9 +910,10 @@
         if (isMobileLayout()) return el.offsetLeft - (corridorScroll.clientWidth - el.offsetWidth) / 2;
         return el.offsetLeft - (parseFloat(getComputedStyle(corridorScroll).paddingLeft) || 0);
     }
-    // 近处平滑滚动，远处立即定位，避免中途加载经过的每一幅。
+    // 近处平滑滚过去。远处不经过中间几十幅，也不加载它们：眼前这几幅先退场，目的地从同一个方向接上来。
     function scrollCorridorTo(el, smooth = true) {
         if (!el) return;
+        stopWheel();
         const left = clamp(corridorTarget(el), 0, corridorMax());
         const previousLeft = corridorScroll.scrollLeft;
         const far = Math.abs(left - previousLeft) > corridorScroll.clientWidth * 1.5;
@@ -863,8 +925,38 @@
             corridorScroll.scrollTo({ left, behavior: 'smooth' });
             return;
         }
+        const x = Math.sign(left - previousLeft) * Math.min(160, corridorScroll.clientWidth * .3);
+        const leave = partCorridor();
         corridorScroll.scrollTo({ left, behavior: 'instant' });
-        enter(corridorScroll, Math.sign(left - previousLeft) * 10);
+        leave(-x);
+        play(corridorScroll, [{ opacity: 0, translate: x + 'px' }, { opacity: 1, offset: .55 }, { opacity: 1, translate: '0px' }], 'travel');
+    }
+    // 只复制看得见的几幅，不复制整条长廊
+    function partCorridor() {
+        const strip = document.createElement('div');
+        const frame = corridorScroll.getBoundingClientRect();
+        for (const card of corridorScroll.children) {
+            const box = card.getBoundingClientRect();
+            if (box.right < frame.left || box.left > frame.right || !box.width) continue;
+            const copy = card.cloneNode(true);
+            copy.removeAttribute('id');
+            copy.tabIndex = -1;
+            copy.querySelector('img')?.setAttribute('loading', 'eager');
+            if (isMobileLayout() && !card.classList.contains('in-view')) copy.querySelector('.cor-cap')?.remove();
+            Object.assign(copy.style, { position: 'absolute', margin: 0, left: box.left - frame.left + 'px', top: box.top - frame.top + 'px', width: box.width + 'px' });
+            strip.append(copy);
+        }
+        strip.className = 'corridor-leaving lm-leaving';
+        strip.setAttribute('aria-hidden', 'true');
+        strip.inert = true;
+        return x => {
+            corridorScroll.parentElement.querySelector('.corridor-leaving')?.remove();
+            corridorScroll.after(strip);
+            const base = strip.getBoundingClientRect();
+            Object.assign(strip.style, { left: frame.left - base.left + 'px', top: frame.top - base.top + 'px', width: frame.width + 'px', height: frame.height + 'px' });
+            const fade = play(strip, [{ opacity: 1, translate: '0px' }, { opacity: 0, translate: x + 'px' }], 'feedback', { fill: 'forwards' });
+            fade ? fade.finished.then(() => strip.remove(), () => strip.remove()) : strip.remove();
+        };
     }
 
     // 进度条上方的小标记：生日、纪念日；点一下走到那一天
@@ -975,20 +1067,53 @@
     window.addEventListener('pointercancel', releaseRange);
     window.addEventListener('blur', releaseRange);
     corridorRange.addEventListener('input', () => {
+        stopWheel();
         corridorScroll.scrollLeft = corridorRange.valueAsNumber / 1000 * corridorMax();
     });
 
     // 桌面：竖着滚的滚轮沿长廊横着走；走到头再交还给页面
     corridorScroll.addEventListener('wheel', (e) => {
-        if (e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+        if (e.ctrlKey) return;
+        if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return stopWheel();
         const max = corridorMax();
         if (!max) return;
         const delta = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY;
-        const left = corridorScroll.scrollLeft;
+        const left = wheelTo ?? corridorScroll.scrollLeft;
         if ((delta < 0 && left <= 0) || (delta > 0 && left >= max - 1)) return;
         e.preventDefault();
-        corridorScroll.scrollLeft = left + delta;
+        // 触控板本来就连续，直接跟手；鼠标滚轮一格跳一大步，补成连着走过去
+        const notched = e.deltaMode === 1 || Math.abs(e.deltaY) >= 60 && Math.abs(e.wheelDeltaY || 0) % 120 === 0;
+        if (!notched || reduceMotion() || isMobileLayout()) {
+            stopWheel();
+            corridorScroll.scrollLeft += delta;
+            return;
+        }
+        wheelTo = clamp(left + delta, 0, max);
+        if (!wheelRaf) {
+            wheelAt = performance.now();
+            wheelRaf = requestAnimationFrame(rollWheel);
+        }
     }, { passive: false });
+    let wheelTo = null, wheelRaf = 0, wheelAt = 0;
+    function stopWheel() {
+        cancelAnimationFrame(wheelRaf);
+        wheelRaf = 0;
+        wheelTo = null;
+    }
+    function rollWheel(now) {
+        const left = corridorScroll.scrollLeft;
+        const next = left + (wheelTo - left) * (1 - Math.exp(-Math.max(now - wheelAt, 4) / 70));
+        wheelAt = now;
+        corridorScroll.scrollLeft = next;
+        // 普通屏的滚动位置只认整数，最后不到半像素的步子走不动，直接落到终点
+        if (Math.abs(wheelTo - next) < 1 || corridorScroll.scrollLeft === left) {
+            corridorScroll.scrollLeft = wheelTo;
+            return stopWheel();
+        }
+        wheelRaf = requestAnimationFrame(rollWheel);
+    }
+    corridorScroll.addEventListener('pointerdown', stopWheel);
+    corridorScroll.addEventListener('keydown', stopWheel);
 
     corridorScroll.addEventListener('click', (e) => {
         const btn = e.target.closest('.cor-item');
@@ -1060,7 +1185,7 @@
             if (isToday) cls.push('is-today');
             if (day === fullDay) cls.push('is-full');
             if (special && !isToday) cls.push(special.love ? 'is-love' : 'is-gold');
-            const art = item ? `<img src="${thumbSrc(item)}" data-full="${fullSrc(item)}" alt="" loading="lazy" decoding="async">` : '';
+            const art = item ? `<img src="${thumbSrc(item)}" data-full="${fullSrc(item)}" alt="" decoding="async">` : '';
             const title = item ? letterParts(item).title : '';
             const bits = [`${m + 1}月${day}日`];
             if (title) bits.push(title);
@@ -1079,6 +1204,8 @@
             );
         }
         calGrid.innerHTML = cells.join('');
+        // 看过的月份图已经在手里，直接亮着，不再从空窗淡入一遍
+        lightLoaded(calGrid);
         const countEl = $('cal-count');
         if (!count) {
             countEl.textContent = '这个月还没有画信。';
@@ -1098,7 +1225,7 @@
                 name += SEP + unit(`还有 <span class="num">${left}</span> 天`);
             }
             const cls = `cal-special-item${s.love ? ' is-love' : ''}`;
-            let lead = item ? `<img class="cal-special-thumb" src="${thumbSrc(item)}" data-full="${fullSrc(item)}" alt="" loading="lazy">` : '';
+            let lead = item ? `<img class="cal-special-thumb" src="${thumbSrc(item)}" data-full="${fullSrc(item)}" alt="">` : '';
             if (s.moon) lead = '<span class="cal-special-moon" aria-hidden="true"></span>';
             else if (!item) lead = '<span class="cal-special-moon is-ring" aria-hidden="true"></span>';
             if (item && !s.moon) {
@@ -1107,6 +1234,7 @@
             return `<li><div class="${cls}">${lead}${dateText}<span class="cal-special-name">${name}</span></div></li>`;
         }).join('');
         $('cal-special').innerHTML = listHtml;
+        lightLoaded($('cal-special'));
         $('cal-special-wrap').hidden = !specials.length;
         $('memory-lane-btn').hidden = !galleryData.length;
     }
@@ -1115,14 +1243,18 @@
         const next = new Date(calMonth.getFullYear(), calMonth.getMonth() + offset, 1);
         if (monthKey(next) < firstMonthKey() || monthKey(next) > monthKey(getToday())) return;
         calMonth = next;
+        // 旧月朝时间的反方向退场，新月从另一边接上；字数、周数变了，下面的内容滑到新位置
+        const below = ['cal-special-wrap', 'memory-lane-btn'].map($).map(el => [el, el.getBoundingClientRect()]);
+        const parts = [[calGrid, 24, true], [$('cal-month'), 14], [$('cal-en'), 8], [$('cal-count'), 0], [$('cal-special'), 8, true],
+            [$('cal-prev-label'), 6], [$('cal-next-label'), 6]]
+            .map(([el, x, refill]) => [el, x * offset, refill, el.getBoundingClientRect()])
+            .map(([el, x, refill, box]) => [el, x, part(el, refill, box)]);
         renderCalendar();
-        enter(calGrid, offset * 12);
-        enter($('cal-month'), offset * 5);
-        enter($('cal-en'), offset * 4);
-        enter($('cal-count'));
-        enter($('cal-special'), offset * 5);
-        enter($('cal-prev-label'));
-        enter($('cal-next-label'));
+        parts.forEach(([el, x, leave]) => {
+            leave(-x);
+            play(el, [{ opacity: 0, translate: x + 'px' }, { opacity: 1, translate: '0px' }], 'enter');
+        });
+        below.forEach(([el, before]) => settle(el, before));
     }
 
     calPrev.addEventListener('click', () => shiftCalendar(-1));
@@ -1181,10 +1313,15 @@
     }
     document.fonts?.ready.then(() => alignNav(true));
     function setView(view, { scroll = true } = {}) {
+        const old = currentView !== view && currentView && $(`view-${currentView}`);
+        const leave = old && !old.hidden && canMove() ? partView(old) : null;
         currentView = view;
         document.body.dataset.view = view;
         VIEWS.forEach((v) => {
-            $(`view-${v}`).hidden = v !== view;
+            const el = $(`view-${v}`);
+            if (v === view) el.classList.remove('is-leaving');
+            // 目录还没到时不露出空骨架
+            if (el !== old || !leave) el.hidden = v !== view || !dataReady && v !== 'today';
         });
         document.querySelectorAll('.lm-tab, .nav-item[data-view]').forEach((el) => {
             const on = el.dataset.view === view;
@@ -1194,6 +1331,15 @@
             else el.removeAttribute('aria-current');
         });
         alignNav();
+        if (scroll) {
+            window.scrollTo({ top: 0, behavior: 'instant' });
+            $('lm-toast').classList.remove('show');
+        }
+        if (leave) {
+            // 旧的先让出版面再排新的，几百幅画只排一遍。旧的先退一步，新的再进，两页文字不叠在一起。
+            leave();
+            play($(`view-${view}`), [{ opacity: 0 }, { opacity: 1 }], 'enter', { delay: 50, fill: 'backwards' });
+        }
         if (VIEW_TITLES[view]) document.title = VIEW_TITLES[view];
         if (dataReady) {
             if (view === 'today') layoutHero();
@@ -1209,21 +1355,34 @@
                 else document.title = `Love Minnie · 画历 · ${calMonth.getFullYear()}年${calMonth.getMonth() + 1}月`;
             }
         }
-        if (scroll) {
-            window.scrollTo({ top: 0, behavior: 'instant' });
-            $('lm-toast').classList.remove('show');
-        }
+    }
+    // 旧的一页留在原来的位置淡出，滚动归零也不会跟着跳
+    function partView(el) {
+        const box = el.getBoundingClientRect();
+        return () => {
+            el.inert = true;
+            el.classList.add('is-leaving');
+            const base = el.offsetParent.getBoundingClientRect();
+            Object.assign(el.style, { left: box.left - base.left + 'px', top: box.top - base.top + 'px', width: box.width + 'px' });
+            const clear = () => {
+                el.inert = false;
+                el.classList.remove('is-leaving');
+                for (const key of ['left', 'top', 'width']) el.style.removeProperty(key);
+                el.hidden = el.id !== `view-${currentView}`;
+            };
+            const fade = play(el, [{ opacity: getComputedStyle(el).opacity }, { opacity: 0 }], 'leave');
+            fade ? fade.finished.then(clear, clear) : clear();
+        };
     }
 
     window.addEventListener('hashchange', () => {
-        cancelMorph();
-        if (detailModal.classList.contains('open')) closeDetail({ restoreFocus: false, animate: false });
+        if (isOpen()) closeDetail({ restoreFocus: false, animate: false });
+        else if (isLanding()) putDown();
         closeSeasonSheet();
         const next = viewFromHash();
         if (next === currentView) return;
         // 方向由导航标记交代，整页平移会让快速连点的按钮也跟着走。
         setView(next);
-        enter($(`view-${next}`));
     });
 
     // ============================================================
@@ -1331,8 +1490,11 @@
             if (localStorage.getItem(SWIPE_HINT_KEY) === '1') return;
             localStorage.setItem(SWIPE_HINT_KEY, '1');
         } catch { /* 隐私模式只在本页提示一次。 */ }
-        showHint(item.index === 0 ? '向左滑，看后一封' :
-            item.index === galleryData.length - 1 ? '向右滑，看前一封' : '左右滑动，翻看画信', 2600);
+        // 等画落稳再说话
+        const say = item.index === 0 ? '向左滑，看后一封' :
+            item.index === galleryData.length - 1 ? '向右滑，看前一封' : '左右滑动，翻看画信';
+        clearTimeout(hintTimer);
+        hintTimer = setTimeout(() => { if (isOpen()) showHint(say, 2600); }, rhythm.travel);
     }
 
     function getDetailFocusable() {
@@ -1379,24 +1541,137 @@
         }
     }
 
-    function openDetail(item) {
-        if (!item || !detailModal) return;
+    const detailMediaEl = detailModal.querySelector('.detail-media');
+    const detailDialog = detailModal.querySelector('.detail-dialog');
+    const side = detailModal.querySelector('.detail-side');
+    const neighbour = $('detail-neighbour');
 
+    // 画框的尺寸按目录里的宽高算好：图还没下载，框就在最后的位置上
+    const frameEdge = () => {
+        const style = getComputedStyle(detailImage);
+        return 2 * (parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth));
+    };
+    function sizeArt(img, item) {
+        const edge = frameEdge();
+        const grid = getComputedStyle(detailDialog);
+        const limit = getComputedStyle(detailImage).maxHeight;
+        const wide = detailDialog.clientWidth - (grid.display === 'grid' ? side.offsetWidth + parseFloat(grid.columnGap) : 0);
+        const tall = limit.endsWith('px') ? parseFloat(limit) : detailMediaEl.clientHeight;
+        const ratio = ratioOf(item);
+        const w = Math.round(Math.min(item.width || 1600, wide - edge, (tall - edge) * ratio));
+        img.style.width = w + edge + 'px';
+        img.style.height = Math.round(w / ratio) + edge + 'px';
+    }
+
+    // 最近几张图。翻过去的画如果还没下载完就停掉，不替没人看的图花流量
+    const pictures = new Map();
+    function fetchPicture(src) {
+        const known = pictures.get(src);
+        if (known) return known.job;
+        const img = new Image();
+        img.src = src;
+        const entry = { img, ready: false };
+        entry.job = img.decode().catch(error => { if (!img.naturalWidth) throw error; }).then(() => {
+            entry.ready = true;
+            return src;
+        });
+        entry.job.catch(() => { if (pictures.get(src) === entry) pictures.delete(src); });
+        pictures.set(src, entry);
+        if (pictures.size > 12) pictures.delete(pictures.keys().next().value);
+        return entry.job;
+    }
+    function abandon(date) {
+        const src = dataByDate[date] && fullSrc(dataByDate[date]);
+        const entry = pictures.get(src);
+        if (!entry || entry.ready) return;
+        pictures.delete(src);
+        entry.img.removeAttribute('src');
+    }
+    // 原图到手就用原图；等不及时先用小图顶上，再慢的网也不会卡住翻页
+    function firstPicture(item) {
+        const thumb = new Promise(resolve => setTimeout(resolve, rhythm.feedback)).then(() => fetchPicture(thumbSrc(item)));
+        return Promise.any([fetchPicture(fullSrc(item)), thumb]);
+    }
+
+    let pendingDate = null;
+    let swapRevision = 0;
+    let artRevision = 0;
+    let loadingTimer = 0;
+    function setLoading(busy) {
+        clearTimeout(loadingTimer);
+        detailMediaEl.setAttribute('aria-busy', String(busy));
+        const notice = $('detail-loading');
+        if (!busy) {
+            notice.hidden = true;
+            return;
+        }
+        const waiting = dataByDate[pendingDate || detailImage.dataset.date]?.dateObj;
+        const say = () => {
+            notice.classList.toggle('is-low', !!detailImage.naturalWidth);
+            notice.textContent = `正在打开${waiting.getMonth() + 1}月${waiting.getDate()}日的画…`;
+            notice.hidden = false;
+        };
+        if (!notice.hidden) say();
+        else loadingTimer = setTimeout(say, detailImage.naturalWidth && !pendingDate ? rhythm.travel : rhythm.feedback);
+    }
+
+    function setPicture(item, src) {
+        abandon(detailImage.dataset.date !== item.date && detailImage.dataset.date);
+        const full = fullSrc(item);
+        const mark = ++artRevision;
+        const retry = $('detail-retry');
+        const failed = () => {
+            if (mark !== artRevision) return;
+            setLoading(false);
+            retry.classList.toggle('is-low', detailImage.naturalWidth > 0);
+            retry.hidden = false;
+        };
+        retry.hidden = true;
+        retry.onclick = () => setPicture(item, full);
         detailImage.dataset.date = item.date;
-        const detailDialog = detailModal.querySelector('.detail-dialog');
+        detailImage.alt = getArtworkLabel(item);
+        detailImage.classList.remove('has-failed');
+        detailImage.onload = () => {
+            paintWash(detailWash, detailImage);
+            // 打开时手里还没有图：到了再淡进来
+            if (detailImage.classList.contains('is-waiting')) {
+                detailImage.classList.remove('is-waiting');
+                if (!pose(detailImage)) enter(detailImage);
+            }
+        };
+        detailImage.onerror = () => {
+            detailImage.classList.add('has-failed');
+            detailImage.classList.remove('is-waiting');
+            if (detailImage.getAttribute('src') === full) failed();
+        };
+        detailImage.src = src;
+        // 已经解好的图换上去不用等。有的浏览器这时还没更新 complete，别让它闪一下空白
+        const ready = pictures.get(src)?.ready || neighbour.classList.contains('is-loaded') && neighbour.getAttribute('src') === src;
+        detailImage.classList.toggle('is-waiting', !ready && !(detailImage.complete && detailImage.naturalWidth));
+        detailMediaEl.classList.toggle('has-preview', src !== full);
+        if (detailImage.complete && detailImage.naturalWidth) paintWash(detailWash, detailImage);
+        if (src === full) {
+            setLoading(false);
+            return;
+        }
+        // 小图先垫着。原图到了，等画停稳再换：小图淡去，底下已经是清楚的那张
+        setLoading(true);
+        fetchPicture(full).then(async () => {
+            while (pose(detailImage) || pose(detailMediaEl) || swipe?.axis) await Promise.all([flight, new Promise(requestAnimationFrame)]);
+            if (mark !== artRevision || !isOpen()) return;
+            shed();
+            detailImage.src = full;
+            detailImage.classList.remove('has-failed', 'is-waiting');
+            detailMediaEl.classList.remove('has-preview');
+            setLoading(false);
+        }).catch(failed);
+    }
+
+    function showLetter(item, src = pictures.get(fullSrc(item))?.ready ? fullSrc(item) : thumbSrc(item)) {
+        selectDate(item.dateObj);
         const isPortrait = ratioOf(item) < 1 / 1.05;
         detailDialog.classList.toggle('is-portrait', isPortrait);
         detailDialog.classList.toggle('is-landscape', !isPortrait);
-        detailImage.onload = () => {
-            if (!pendingDate) setLoading(false);
-            paintWash(detailWash, detailImage);
-            detailImage.setAttribute('aria-busy', 'false');
-            fitDetailTitle();
-        };
-        imageRetry(detailImage, $('detail-retry'), fullSrc(item));
-        detailImage.src = fullSrc(item);
-        setLoading(!detailImage.complete);
-        detailImage.alt = getArtworkLabel(item);
         // 展签：日期 → 第几天、第几封 → 今日份爱你 → 主题 → 落款
         const d = item.dateObj;
         detailDate.innerHTML =
@@ -1410,26 +1685,29 @@
         detailTitle.innerHTML = typeset(parts.title || '这是一个特别的日子');
         detailTitle.classList.toggle('is-long', parts.isLong);
         detailLetter.innerHTML = parts.rest ? typeset(parts.rest) : '';
-        detailDialog?.classList.toggle('is-long-letter', parts.isLong || !!parts.rest);
+        detailDialog.classList.toggle('is-long-letter', parts.isLong || !!parts.rest);
         $('detail-sign').innerHTML = signHtml(parts);
         $('detail-postmark').innerHTML = postmarkSvg(d, item.index + 1, getDayNumber(d));
         maybeStamp($('detail-seal'), item.date);
-
         detailModal.querySelector('.detail-body').scrollTop = 0;
         updatePager(item);
-        const wasOpen = detailModal.classList.contains('open');
+
+        const wasOpen = isOpen();
         detailModal.inert = false;
+        detailModal.classList.remove('is-landing');
         detailModal.classList.add('open');
         detailModal.setAttribute('aria-hidden', 'false');
         document.body.classList.add('modal-open');
         if (!lastDetailFocus) lastDetailFocus = document.activeElement;
         if (!wasOpen) {
+            holdWidth(false);
             $('lm-toast').classList.remove('show');
-            detailClose?.focus({ preventScroll: true });
+            detailClose.focus({ preventScroll: true });
             setBackgroundInert(true);
         }
-        if (detailImage.complete && detailImage.naturalWidth) paintWash(detailWash, detailImage);
         fitDetailTitle();
+        sizeArt(detailImage, item);
+        setPicture(item, src);
         // 窄屏和手机横屏都不显示胶卷条，避免加载屏幕上看不到的图片。
         if (!hiddenTimeline.matches) {
             renderTimeline();
@@ -1446,105 +1724,112 @@
         // 和长廊、画历一样写成两位数的 MM.DD，各处的日期对得齐
         const label = (iso) => (iso ? `${iso.slice(5, 7)}.${iso.slice(8, 10)}` : '');
         [[pagerPrev, galleryData[index - 1]?.date, '前一封'], [pagerNext, galleryData[index + 1]?.date, '后一封']].forEach(([btn, iso, word]) => {
-            if (!btn) return;
             btn.disabled = !iso;
-            const num = btn.querySelector('.num');
-            if (num.textContent !== label(iso)) {
-                num.textContent = label(iso);
-                if (iso && detailModal.classList.contains('open')) enter(num);
-            }
+            btn.querySelector('.num').textContent = label(iso);
             btn.setAttribute('aria-label', iso ? `${word}：${+iso.slice(5, 7)}月${+iso.slice(8, 10)}日` : `没有${word}了`);
         });
     }
-    pagerPrev?.addEventListener('click', () => navigateLetter(-1));
-    pagerNext?.addEventListener('click', () => navigateLetter(1));
+    pagerPrev.addEventListener('click', () => navigateLetter(-1));
+    pagerNext.addEventListener('click', () => navigateLetter(1));
 
-    // 关上看画时，画落回它在当前视图里的位置：今日画信 / 长廊里那一幅（先把长廊挪过去）/
+    // 关上看画时，画落回它在当前视图里的位置：今日画信或月相尺上那一天 / 长廊里那一幅（先把长廊挪过去）/
     // 画历里那一扇窗（先翻到那个月）。找不到就原地淡出
     function landingFor(item) {
         if (!item) return null;
-        if (currentView === 'today') {
-            return !heroEl.hidden && heroEl.dataset.date === item.date ? $('today-hero-img') : null;
-        }
-        if (currentView === 'corridor') {
-            const el = corridorScroll.querySelector(`.cor-item[data-date="${item.date}"]`);
-            if (!el) return null;
-            const r = el.getBoundingClientRect();
+        let el = null;
+        if (currentView === 'today' && !heroEl.hidden) {
+            el = heroEl.dataset.date === item.date ? $('today-hero-img')
+                : $('today-hero-ruler').querySelector(`.ruler-day[data-date="${item.date}"] .ruler-moon`);
+        } else if (currentView === 'corridor') {
+            const card = corridorScroll.querySelector(`.cor-item[data-date="${item.date}"]`);
+            if (!card) return null;
+            const r = card.getBoundingClientRect();
             const box = corridorScroll.getBoundingClientRect();
-            if (r.right < box.left + 40 || r.left > box.right - 40) scrollCorridorTo(el, false);
-            const img = el.querySelector('.cor-img');
-            return img?.classList.contains('is-loaded') ? img : el.querySelector('.cor-frame');
-        }
-        if (currentView === 'calendar') {
+            if (r.right < box.left + 40 || r.left > box.right - 40) scrollCorridorTo(card, false);
+            const img = card.querySelector('.cor-img');
+            el = img.classList.contains('is-loaded') ? img : card.querySelector('.cor-frame');
+        } else if (currentView === 'calendar') {
             const month = new Date(item.dateObj.getFullYear(), item.dateObj.getMonth(), 1);
             if (monthKey(month) !== monthKey(calMonth)) {
                 calMonth = month;
                 renderCalendar();
             }
-            return calGrid.querySelector(`.cal-day[data-date="${item.date}"] .cal-win-art`);
+            el = calGrid.querySelector(`.cal-day[data-date="${item.date}"] .cal-win-art`);
         }
-        return null;
+        const r = el?.getBoundingClientRect();
+        if (!r?.width) return null;
+        // 那一格被滚到屏幕外了，趁夜色还盖着先挪回来
+        if (r.bottom < 90 || r.top > innerHeight - 90) {
+            el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+        }
+        return el;
     }
 
-    function closeDetail({ restoreFocus = true, animate = true } = {}) {
-        if (!detailModal.classList.contains('open')) return;
-        const item = dataByDate[formatDateISO(selectedDate)];
-        let landing;
-        const finish = () => {
-            detailModal.inert = true;
-            detailModal.classList.remove('open');
-            document.body.classList.remove('modal-open');
-            setBackgroundInert(false);
-            const restore = lastDetailFocus;
-            lastDetailFocus = null;
-            if (restoreFocus || animate) landing = landingFor(item);
-            if (restoreFocus) {
-                const fallback = document.querySelector(isMobileLayout() ? '.nav-item.active' : '.lm-tab.is-active');
-                const original = restore?.isConnected && restore !== document.body ? restore : null;
-                (landing?.closest('button') || original || fallback)?.focus({ preventScroll: true });
-            }
-            detailModal.setAttribute('aria-hidden', 'true');
-        };
+    function closeDetail({ restoreFocus = true, animate = true, velocity } = {}) {
+        if (!isOpen()) return;
+        const item = dataByDate[detailImage.dataset.date];
+        const drift = pose(detailMediaEl)?.x || 0;
+        const from = { ...artPose() };
+        from.x += drift;
         discardSwap();
         clearDeparture();
-        resetDrag();
+        settleMedia(true);
         showHint();
-        if (animate) morphArt(detailImage, finish, () => landing);
-        else finish();
+        artRevision++;
+        setLoading(false);
+        abandon(detailImage.dataset.date);
+        detailModal.inert = true;
+        detailModal.classList.remove('open', 'is-pulled');
+        detailModal.style.removeProperty('--pull');
+        document.body.classList.remove('modal-open');
+        setBackgroundInert(false);
+        const landing = restoreFocus || animate ? landingFor(item) : null;
+        const restore = lastDetailFocus;
+        lastDetailFocus = null;
+        if (restoreFocus) {
+            const fallback = document.querySelector(isMobileLayout() ? '.nav-item.active' : '.lm-tab.is-active');
+            const original = restore?.isConnected && restore !== document.body ? restore : null;
+            (landing?.closest('button') || original || fallback)?.focus({ preventScroll: true });
+        }
+        detailModal.setAttribute('aria-hidden', 'true');
+        if (!animate || !canMove()) {
+            pulled = null;
+            return putDown();
+        }
+
+        detailModal.classList.add('is-landing');
+        const home = landing && poseOver(landing);
+        detailImage.style.removeProperty('transform');
+        pulled = null;
+        vacate(landing);
+        // 切到后台时没有动画可等，直接收好
+        const finish = move => move ? move.finished.then(putDown, () => {}) : putDown();
+        if (!home) {
+            return finish(play(detailImage, [{ opacity: 1, scale: 1 }, { opacity: 0, scale: .97 }], 'enter', { fill: 'forwards' }));
+        }
+        flight = glide(detailImage, home, { from, velocity }).then(arrived => {
+            if (!arrived) return;
+            // 落到格子上：格子里的画回来，飞过来的这张随即淡去，窗形和清晰度的差别看不出接缝
+            vacate(null);
+            finish(play(detailImage, [{ opacity: 1 }, { opacity: 0 }], 'leave', { fill: 'forwards' }));
+        });
     }
 
-    detailClose?.addEventListener('click', () => closeDetail());
+    detailClose.addEventListener('click', () => closeDetail());
     let pressedBackdrop = false;
     detailModal.addEventListener('click', e => {
         if (pressedBackdrop && e.target === detailModal) closeDetail();
         pressedBackdrop = false;
     });
 
-    // 日期意图立即更新，画和展签在下一张准备好时一起替换。旧请求无法覆盖新选择。
-    const detailMediaEl = detailModal.querySelector('.detail-media');
-    const neighbour = $('detail-neighbour');
-    let pendingDate = null;
-    let swapRevision = 0;
-    let loadingTimer = 0;
-    function setLoading(busy) {
-        clearTimeout(loadingTimer);
-        detailMediaEl.setAttribute('aria-busy', String(busy));
-        if (busy) loadingTimer = setTimeout(() => {
-            // 慢图不让上一张悬在半空。保留可读的旧信，说明正在等哪一封。
-            if (!swipe) resetDrag();
-            const next = dataByDate[pendingDate]?.dateObj;
-            const notice = $('detail-loading');
-            notice.textContent = next ? '正在打开' + (next.getMonth() + 1) + '月' + next.getDate() + '日的画…' : '正在打开画作…';
-            notice.hidden = false;
-        }, rhythm.feedback);
-        else $('detail-loading').hidden = true;
-    }
     function discardSwap() {
         swapRevision++;
+        abandon(pendingDate);
         pendingDate = null;
         setLoading(false);
     }
-    const side = detailModal.querySelector('.detail-side');
+
+    // 只留正在离场的那一张，从眼前的样子淡出。不会复制整页或整条胶卷。
     let departure;
     function clearDeparture() {
         if (!departure) return;
@@ -1552,73 +1837,97 @@
         departure.remove();
         departure = null;
     }
-
-    // 只保留正在离场的那一张，按松手瞬间的屏幕坐标接力。不会复制整页或整条胶卷。
-    function leaveArt(direction, dragged) {
+    function shed(x = 0) {
         clearDeparture();
-        if (!play || reduceMotion() || !detailImage.naturalWidth) return;
+        if (!canMove() || !detailImage.naturalWidth || detailImage.classList.contains('has-failed')) return;
+        const at = artPose();
         const r = detailImage.getBoundingClientRect();
-        const copy = document.createElement('img');
+        const w = detailImage.offsetWidth, h = detailImage.offsetHeight;
+        const copy = new Image();
         copy.className = 'detail-departure';
         copy.alt = '';
-        copy.src = detailImage.currentSrc || detailImage.src;
-        Object.assign(copy.style, { top: r.top + 'px', left: r.left + 'px', width: r.width + 'px', height: r.height + 'px' });
+        copy.src = detailImage.getAttribute('src');
+        Object.assign(copy.style, {
+            left: r.x + r.width / 2 - at.x - w / 2 + 'px', top: r.y + r.height / 2 - at.y - h / 2 + 'px',
+            width: w + 'px', height: h + 'px', ...(at !== OPEN && styleOf(at))
+        });
         detailModal.appendChild(copy);
         departure = copy;
-        const distance = dragged ? (direction > 0 ? r.right : innerWidth - r.left) : 14;
-        const fade = play(copy, [
-            { opacity: 1, translate: '0px' },
-            { opacity: 0, translate: -direction * distance + 'px' }
-        ], dragged ? 'enter' : 'feedback');
-        if (!fade) return clearDeparture();
-        fade.finished.catch(() => {}).then(() => { if (departure === copy) clearDeparture(); });
+        const fade = play(copy, [{ opacity: getComputedStyle(detailImage).opacity, translate: '0px' }, { opacity: 0, translate: x + 'px' }], 'leave', { fill: 'forwards' });
+        const clear = () => { if (departure === copy) clearDeparture(); };
+        fade ? fade.finished.then(clear, clear) : clear();
     }
 
-    function swapLetter(item, direction, remainingX) {
-        if (!item || !detailModal.classList.contains('open')) return;
-        cancelMorph();
+    // 日期马上响应，画和展签在下一张准备好时一起换。先到的旧请求盖不掉后来的选择。
+    // carried 是手指松开时画停在哪、多快：两幅画隔着一屏，一起走完剩下的路
+    function swapLetter(item, direction, carried) {
+        if (!item || !isOpen()) return;
         showHint();
-        if (remainingX === undefined) resetDrag();
         const displayed = detailImage.dataset.date;
         discardSwap();
-        if (item.date === displayed) { resetDrag(); updatePager(item); return; }
+        if (item.date === displayed) {
+            updatePager(item);
+            settleMedia();
+            if (detailMediaEl.classList.contains('has-preview')) setLoading(true);
+            return;
+        }
         pendingDate = item.date;
         const revision = swapRevision;
         updatePager(item);
-        setLoading(true);
-        const img = new Image();
-        img.decoding = 'async';
-        img.src = fullSrc(item);
-        const commit = () => {
-            if (revision !== swapRevision || !detailModal.classList.contains('open')) return;
-            const dragged = remainingX !== undefined && detailMediaEl.classList.contains('is-dragging') && !reduceMotion();
+        const commit = src => {
+            if (revision !== swapRevision || !isOpen()) return;
             const step = direction ?? Math.sign(item.date.localeCompare(displayed));
-            const before = side.getBoundingClientRect();
-            const adjacent = dragged && neighbour.classList.contains('is-loaded') ? neighbour.getBoundingClientRect() : null;
-            leaveArt(step, dragged);
-            discardSwap();
-            openItem(item);
-            if (dragged) {
-                // 邻幅随手移动后已经露出一截，直接沿剩余距离到位。
-                detailMediaEl.style.transform = 'translateX(' + remainingX + 'px)';
-                const current = detailImage.getBoundingClientRect();
-                if (adjacent) {
-                    const dy = adjacent.top + adjacent.height / 2 - current.top - current.height / 2;
-                    detailMediaEl.style.transform = 'translate(' + remainingX + 'px,' + dy + 'px)';
-                    getComputedStyle(detailMediaEl).transform;
-                }
+            const middle = () => { const r = detailMediaEl.getBoundingClientRect(); return r.y + r.height / 2; };
+            const wasAt = middle();
+            const wasSide = side.getBoundingClientRect();
+            const leave = part(side);
+            const carry = carried && canMove();
+            if (carry) {
+                clearDeparture();
+                neighbour.src = detailImage.getAttribute('src');
+                neighbour.dataset.date = displayed;
+                neighbour.style.width = detailImage.style.width;
+                neighbour.style.height = detailImage.style.height;
+                neighbour.style.setProperty('--neighbour-x', -step * innerWidth + 'px');
+                neighbour.classList.add('is-loaded');
+                neighbour.hidden = false;
             } else {
-                play?.(detailImage, [{ opacity: .15, translate: step * 14 + 'px' }, { opacity: 1, translate: '0px' }]);
+                shed(-step * 16);
+                settleMedia(true);
             }
-            resetDrag();
-            settle(side, before);
-            enter($('detail-date').parentElement, step * 5);
-            enter(detailModal.querySelector('.detail-letter-wrap'), step * 6);
-            enter($('detail-postmark'));
+            halt(detailImage);
+            vacate(null);
+            swapRevision++;
+            pendingDate = null;
+            holdWidth(pager.matches(':hover'));
+            showLetter(item, src);
+            // 看起来是同一张信纸挪过去、换了字：旧的叠在新的上面，走同一条路，边走边淡
+            const nowSide = side.getBoundingClientRect();
+            leave()?.animate([{ translate: '0px 0px' }, { translate: `${nowSide.x - wasSide.x}px ${nowSide.y - wasSide.y}px` }],
+                { duration: rhythm.travel, easing: rhythm.spring, fill: 'forwards' });
+            settle(side, wasSide);
+            if (carry) {
+                detailMediaEl.style.removeProperty('transform');
+                slideMedia({ x: step * innerWidth + carried.x, y: wasAt - middle(), s: 1 }, { x: carried.speed });
+            } else {
+                play(detailImage, [{ opacity: 0, translate: step * 24 + 'px' }, { opacity: 1, offset: .55 }, { opacity: 1, translate: '0px' }], 'travel');
+            }
         };
-        if (img.decode) img.decode().then(commit, commit);
-        else if (img.complete) commit();
-        else img.onload = img.onerror = commit;
+        const ready = carried && neighbour.dataset.date === item.date && neighbour.classList.contains('is-loaded');
+        if (ready) return commit(neighbour.getAttribute('src'));
+        setLoading(true);
+        // 手已经松开而邻幅还没到：先让原来的画回到原位等
+        if (carried) {
+            settleMedia();
+            carried = null;
+        }
+        firstPicture(item).then(commit, () => commit(fullSrc(item)));
+    }
+
+    // 鼠标停在翻页按钮上连着点：画那一栏只变宽不变窄，横画竖画交替时按钮也不会从鼠标底下跑开
+    const pager = document.querySelector('.detail-pager');
+    function holdWidth(on) {
+        for (const el of [detailDialog, detailMediaEl]) el.style.minWidth = on ? el.offsetWidth + 'px' : '';
     }
 
     function navigateLetter(offset) {
@@ -1626,106 +1935,189 @@
         swapLetter(galleryData[dataByDate[current].index + offset], offset);
     }
 
-    // 手指移动时只动当前画面。竖向滚动和双指缩放由浏览器处理。
+    // ------------------------------------------------------------
+    // 手势：左右滑翻信，往下拉收起。手指在时画跟着手指，松开后带着手指的速度走完。
+    // 竖向滚动展签、双指缩放由浏览器处理；放大看细节时不抢手势。
+    // ------------------------------------------------------------
     let swipe = null;
-    function resetDrag() {
-        const returning = swipe?.horizontal && !reduceMotion();
+    function slideMedia(from, velocity) {
+        flight = glide(detailMediaEl, { x: 0, y: 0, s: 1 }, { from, velocity }).then(arrived => {
+            if (!arrived) return;
+            halt(detailMediaEl);
+            if (!swipe?.axis) neighbour.hidden = true;
+        });
+    }
+    // 画回到原位。now 为真时直接到位
+    function settleMedia(now, velocity) {
+        const x = swipe?.axis === 'x' ? swipe.at : 0;
         swipe = null;
-        detailMediaEl.classList.remove('is-dragging');
         detailMediaEl.style.removeProperty('transform');
-        if (!returning) neighbour.hidden = true;
+        if (now || !canMove()) {
+            halt(detailMediaEl);
+            neighbour.hidden = true;
+        } else if (x) slideMedia({ x, y: 0, s: 1 }, velocity);
+    }
+    function cancelSwipe() {
+        if (swipe?.axis === 'y') {
+            swipe = null;
+            endPull();
+        } else settleMedia();
+    }
+    function endPull(velocity) {
+        const from = pulled;
+        detailModal.classList.remove('is-pulled');
+        detailModal.style.removeProperty('--pull');
+        if (canMove() && from) unfold(from, velocity);
         else {
-            Promise.allSettled(detailMediaEl.getAnimations().map(a => a.finished)).then(() => {
-                if (!swipe && !pendingDate) neighbour.hidden = true;
-            });
+            pulled = null;
+            detailImage.style.removeProperty('transform');
+            vacate(null);
         }
     }
+    // 到头了还能拉动一点，越拉越沉
+    const rubber = (x, room) => Math.sign(x) * room * (1 - 1 / (Math.abs(x) * .4 / room + 1));
+
     detailModal.addEventListener('pointerdown', e => {
         pressedBackdrop = e.target === detailModal;
-        if (!e.isPrimary) { resetDrag(); return; }
-        if (e.button !== 0 || e.pointerType === 'mouse' || e.target.closest('button,a')) return;
-        const transform = getComputedStyle(detailMediaEl).transform;
-        const startOffset = transform === 'none' ? 0 : new DOMMatrix(transform).m41;
-        const { index } = dataByDate[detailImage.dataset.date];
-        swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, index, step: innerWidth, startOffset, horizontal: false };
+        if (!e.isPrimary) return cancelSwipe();
+        if (e.button !== 0 || e.pointerType === 'mouse' || e.target.closest('button,a') || window.visualViewport?.scale > 1.01) return;
+        swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, onArt: detailMediaEl.contains(e.target) || e.target === detailModal, trail: [] };
     });
     detailModal.addEventListener('pointermove', e => {
         if (swipe?.id !== e.pointerId) return;
         const dx = e.clientX - swipe.x;
         const dy = e.clientY - swipe.y;
-        if (!swipe.horizontal) {
+        if (!swipe.axis) {
             if (Math.max(Math.abs(dx), Math.abs(dy)) < 5) return;
-            if (Math.abs(dx) < Math.abs(dy) * 1.2) { resetDrag(); return; }
-            swipe.horizontal = true;
+            const sideways = Math.abs(dx) >= Math.abs(dy) * 1.2;
+            if (!sideways && !(swipe.onArt && dy > 0 && canMove())) { swipe = null; return; }
+            swipe.axis = sideways ? 'x' : 'y';
             showHint();
+            pressedBackdrop = false;
+            try { detailModal.setPointerCapture(e.pointerId); } catch { /* 手指已经离开 */ }
             if (pendingDate) {
                 discardSwap();
-                updatePager(galleryData[swipe.index]);
+                updatePager(dataByDate[detailImage.dataset.date]);
             }
-            clearDeparture();
-            cancelMorph();
-            pressedBackdrop = false;
-            detailModal.setPointerCapture(e.pointerId);
-            detailMediaEl.classList.add('is-dragging');
+            // 画还在路上就被按住：从按住的地方接着拖
+            swipe.index = dataByDate[detailImage.dataset.date].index;
+            swipe.x = e.clientX;
+            swipe.y = e.clientY;
+            if (sideways) {
+                swipe.from = pose(detailMediaEl)?.x || 0;
+                swipe.at = swipe.from;
+                clearDeparture();
+                halt(detailMediaEl);
+                detailMediaEl.style.transform = `translateX(${swipe.from}px)`;
+            } else {
+                settleMediaKeepingSwipe();
+                swipe.pose = artPose();
+                vacate(landingFor(dataByDate[detailImage.dataset.date]));
+                halt(detailImage);
+                detailModal.classList.add('is-pulled');
+            }
         }
+        swipe.trail.push({ t: e.timeStamp, x: e.clientX, y: e.clientY });
+        while (swipe.trail.length > 2 && e.timeStamp - swipe.trail[0].t > 90) swipe.trail.shift();
         if (reduceMotion()) return;
-        const direction = swipe.startOffset + dx > 0 ? -1 : 1;
+        if (swipe.axis === 'y') return pull(e.clientX - swipe.x, e.clientY - swipe.y);
+        const x = swipe.from + e.clientX - swipe.x;
+        const direction = x > 0 ? -1 : 1;
         const adjacent = galleryData[swipe.index + direction];
-        const moved = clamp(swipe.startOffset + dx * (adjacent ? 1 : .18), -swipe.step, swipe.step);
-        detailMediaEl.style.transform = `translateX(${moved}px)`;
+        swipe.at = adjacent ? clamp(x, -innerWidth, innerWidth) : rubber(x, innerWidth);
+        detailMediaEl.style.transform = `translateX(${swipe.at}px)`;
         neighbour.hidden = !adjacent;
-        if (adjacent) {
-            if (neighbour.dataset.date !== adjacent.date) {
-                neighbour.dataset.date = adjacent.date;
-                neighbour.classList.remove('is-loaded');
-                neighbour.onload = () => neighbour.classList.add('is-loaded');
-                neighbour.src = fullSrc(adjacent);
-            }
-            neighbour.style.setProperty('--neighbour-x', `${direction * swipe.step}px`);
+        if (!adjacent) return;
+        if (neighbour.dataset.date !== adjacent.date) {
+            const full = fullSrc(adjacent);
+            neighbour.dataset.date = adjacent.date;
+            neighbour.classList.remove('is-loaded');
+            neighbour.onload = () => neighbour.classList.add('is-loaded');
+            neighbour.onerror = () => { if (neighbour.getAttribute('src') !== full) neighbour.src = full; };
+            neighbour.src = pictures.get(full)?.ready ? full : thumbSrc(adjacent);
+            if (neighbour.complete && neighbour.naturalWidth) neighbour.classList.add('is-loaded');
         }
+        sizeArt(neighbour, adjacent);
+        neighbour.style.setProperty('--neighbour-x', direction * innerWidth + 'px');
     });
+    // 抓住还在滑的画往下拉：左右的位移先归位，只留竖着这一段
+    function settleMediaKeepingSwipe() {
+        const held = swipe;
+        settleMedia(true);
+        swipe = held;
+    }
+    function pull(dx, dy) {
+        const down = dy > 0 ? dy : rubber(dy, 120);
+        const far = clamp(down / (innerHeight * .7), 0, 1);
+        const s = swipe.pose.s * (1 - far * .4);
+        // 手指按着画的哪一点，缩小时那一点还在手指下面
+        pulled = { ...OPEN, x: swipe.pose.x + dx, y: swipe.pose.y + down, s };
+        detailImage.style.transform = styleOf(pulled).transform;
+        detailModal.style.setProperty('--pull', far.toFixed(3));
+    }
+    // 手指最后 90 毫秒的速度，每秒多少像素。停住再松开就没有速度
+    function speedOf(e) {
+        const first = swipe.trail[0], last = swipe.trail.at(-1);
+        const span = last ? last.t - first.t : 0;
+        if (span < 8 || e.timeStamp - last.t > 60) return { x: 0, y: 0 };
+        return { x: (last.x - first.x) / span * 1000, y: (last.y - first.y) / span * 1000 };
+    }
     detailModal.addEventListener('pointerup', e => {
         if (swipe?.id !== e.pointerId) return;
-        const dx = e.clientX - swipe.x;
-        const direction = dx > 0 ? -1 : 1;
-        const target = galleryData[swipe.index + direction];
-        const deliberate = swipe.horizontal && Math.abs(dx) >= Math.min(56, innerWidth * .12);
-        if (!target || !deliberate) {
-            if (!target && deliberate) showHint(direction > 0 ? '已经是最新一封' : '这是第一封画信');
-            resetDrag();
+        if (!swipe.axis) { swipe = null; return; }
+        const speed = speedOf(e);
+        if (swipe.axis === 'y') {
+            const down = pulled ? pulled.y - swipe.pose.y : 0;
+            swipe = null;
+            if (speed.y > -100 && (down > innerHeight * .14 || speed.y > 500)) closeDetail({ velocity: speed });
+            else endPull(speed);
             return;
         }
-        const remaining = direction * swipe.step + clamp(swipe.startOffset + dx, -swipe.step, swipe.step);
+        // 看手指想去哪：拖得够远，或者轻轻一甩；往回甩就是改主意了
+        const moved = reduceMotion() ? e.clientX - swipe.x : swipe.at;
+        const flick = Math.abs(speed.x) > 300;
+        const toward = flick ? Math.sign(speed.x) : Math.sign(moved);
+        const direction = -toward;
+        const target = galleryData[swipe.index + direction];
+        const deliberate = Math.sign(moved) === toward && (flick || Math.abs(moved) >= Math.min(56, innerWidth * .12));
+        if (!target || !deliberate) {
+            if (!target && Math.sign(moved) === toward && (flick || Math.abs(e.clientX - swipe.x) >= 40)) {
+                showHint(direction > 0 ? '已经是最新一封' : '这是第一封画信');
+            }
+            settleMedia(false, { x: speed.x });
+            return;
+        }
+        const carried = { x: moved, speed: speed.x };
+        if (reduceMotion()) settleMedia(true);
+        else swipe.axis = 'x';
+        swapLetter(target, direction, reduceMotion() ? undefined : carried);
         swipe = null;
-        if (reduceMotion()) resetDrag();
-        swapLetter(target, direction, remaining);
     });
-    detailModal.addEventListener('pointercancel', resetDrag);
-    window.addEventListener('blur', resetDrag);
-    window.addEventListener('pagehide', () => {
-        clearDeparture();
-        resetDrag();
-        cancelMorph(true);
-    });
+    detailModal.addEventListener('pointercancel', cancelSwipe);
+    window.addEventListener('blur', cancelSwipe);
     detailModal.addEventListener('lostpointercapture', e => {
-        if (e.target === detailModal && swipe?.id === e.pointerId) resetDrag();
+        if (e.target === detailModal && swipe?.id === e.pointerId) cancelSwipe();
     });
-    preference.addEventListener('change', () => {
+    window.visualViewport?.addEventListener('resize', () => {
+        detailModal.classList.toggle('is-zoomed', window.visualViewport.scale > 1.01);
+    });
+    // 离开页面、窗口改变大小：停在该停的地方，不留半路的画
+    function finishMoves() {
         clearDeparture();
-        resetDrag();
-        if (preference.matches) cancelMorph(true);
-    });
+        if (swipe?.axis === 'y') endPull();
+        swipe = null;
+        settleMedia(true);
+        if (isLanding()) putDown();
+        else if (pose(detailImage)) {
+            halt(detailImage);
+            vacate(null);
+        }
+    }
+    window.addEventListener('pagehide', finishMoves);
+    preference.addEventListener('change', finishMoves);
 
     document.addEventListener('keydown', (e) => {
         if (document.body.classList.contains('d6k-active')) return;
-        if (morph && !detailModal.classList.contains('open')) {
-            if (e.key === 'Escape') {
-                cancelMorph();
-                return;
-            }
-            // 首帧快照尚未拍完时，先完成打开动作，第一下翻页也算数。
-            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') cancelMorph(true);
-        }
         if (detailModal.classList.contains('open')) {
             if (e.key === 'Tab') {
                 trapDetailFocus(e);
@@ -1758,8 +2150,9 @@
     function showToast(html) {
         const toast = $('lm-toast');
         if (!toast) return;
-        if (toast.classList.contains('show') && toast.innerHTML !== html) enter(toast);
-        toast.innerHTML = html;
+        // 已经亮着就只换字，还没亮就带着新字出现
+        if (toast.classList.contains('show')) swap(toast.firstElementChild, () => { toast.firstElementChild.innerHTML = html; }, 0, 6);
+        else toast.innerHTML = `<span>${html}</span>`;
         toast.classList.add('show');
         clearTimeout(toastTimer);
         toastTimer = setTimeout(() => toast.classList.remove('show'), 2200);
@@ -1773,9 +2166,7 @@
         if (resizeFrame) return;
         resizeFrame = requestAnimationFrame(() => {
             resizeFrame = 0;
-            clearDeparture();
-            cancelMorph(true);
-            if (swipe) resetDrag();
+            finishMoves();
             alignNav(true);
             if (currentView === 'today') layoutHero();
             if (currentView === 'corridor') {
@@ -1784,6 +2175,8 @@
             }
             if (detailModal.classList.contains('open')) {
                 fitDetailTitle();
+                holdWidth(false);
+                sizeArt(detailImage, dataByDate[detailImage.dataset.date]);
                 if (!hiddenTimeline.matches) {
                     renderTimeline();
                     centerTimeline(false);
@@ -1845,11 +2238,12 @@
                 if (!hero) showEmptyState();
                 selectDate(hero ? hero.dateObj : getToday());
                 setView(viewFromHash(), { scroll: false });
+                if (currentView !== 'today') enter($(`view-${currentView}`));
 
                 // 从首页月轮选中某天进来（?day=YYYY-MM-DD）：直接打开那一封，不越过"今天"
                 const requestedDay = params.get('day') || '';
                 if (/^\d{4}-\d{2}-\d{2}$/.test(requestedDay) && dataByDate[requestedDay]) {
-                    openItem(dataByDate[requestedDay]);
+                    showLetter(dataByDate[requestedDay]);
                 }
             })
             .catch((err) => {
@@ -1890,7 +2284,7 @@
             async detail(dateStr) {
                 const item = dataByDate[dateStr];
                 if (!item) return false;
-                openDetail(item);
+                showLetter(item);
                 await imageReady(detailImage);
                 fitDetailTitle();
                 return true;

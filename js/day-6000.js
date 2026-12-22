@@ -846,6 +846,8 @@
     // ============================================================
 
     function begin() {
+        // 上一场还没淡完就又打开，直接让位
+        document.querySelectorAll('.d6k-leaving').forEach(el => el.remove());
         state.returnFocus = document.activeElement;
         document.body.dataset.d6kRunning = '1';
         for (const el of document.querySelectorAll('body > .home, body > .lm-header, body > main, body > nav, #detail-modal, #season-sheet')) {
@@ -883,10 +885,16 @@
             clearTimeout(state.autoOpenTimer);
             state.autoOpenTimer = null;
         }
-        // DOM 清理
-        document.querySelector('#d6k-stage')?.remove();
-        document.querySelector('#d6k-stage2-overlay')?.remove();
-        document.querySelector('#d6k-letter-overlay')?.remove();
+        // 首页一直在下面等着，最上面那一幕淡开就看见它，其余的直接撤走
+        const scenes = [...document.querySelectorAll('#d6k-stage, #d6k-stage2-overlay, #d6k-letter-overlay')];
+        const last = returning && scenes.pop();
+        scenes.forEach(el => el.remove());
+        if (last) {
+            last.inert = true;
+            last.classList.add('d6k-leaving');
+            const fade = window.LoveMotion?.play(last, [{ opacity: getComputedStyle(last).opacity }, { opacity: 0 }], 'enter', { fill: 'forwards' });
+            fade ? fade.finished.then(() => last.remove(), () => last.remove()) : last.remove();
+        }
         // body class 复位
         document.body.classList.remove('d6k-active', 'd6k-stage1-only', 'is-day-6000');
         delete document.body.dataset.d6kRunning;
@@ -896,7 +904,6 @@
         state.cleanupFns = [];
         if (state.returnFocus?.isConnected) state.returnFocus.focus({ preventScroll: true });
         state.returnFocus = null;
-        if (returning) window.LoveMotion?.enter(document.querySelector('.home, .lm-main'), 0, 4, 'enter');
     };
     document.addEventListener('keydown', e => {
         if (e.key === 'Escape' && document.body.dataset.d6kRunning === '1') cleanup();

@@ -145,10 +145,15 @@ body.home-page {
     transition: color var(--lm-feedback) var(--lm-ease);
 }
 
-.home-top-link:hover,
 .home-top-link:focus-visible {
     color: var(--paper);
     outline: none;
+}
+@media (hover: hover) {
+    .home-top-link:hover {
+        color: var(--paper);
+        outline: none;
+    }
 }
 
 /* 季节标：只是告诉她现在是哪一季，不可点 */
@@ -193,16 +198,28 @@ body.home-page {
     transition: color var(--lm-feedback) var(--lm-ease), border-color var(--lm-feedback) var(--lm-ease), background var(--lm-feedback) var(--lm-ease), scale var(--lm-press) var(--lm-ease);
 }
 
-.home-archive:hover,
 .home-archive:focus-visible {
     color: var(--gold);
     border-color: var(--gold-2);
     background: rgba(236, 208, 154, 0.06);
     outline: none;
 }
+@media (hover: hover) {
+    .home-archive:hover {
+        color: var(--gold);
+        border-color: var(--gold-2);
+        background: rgba(236, 208, 154, 0.06);
+        outline: none;
+    }
+}
 
-.home-archive[hidden] {
-    display: none !important;
+/* 6000 天的脚本晚一步才到，位置先留好，到了再亮，不推开旁边的链接。 */
+:is(.home-archive, .home-foot-link).js-d6k {
+    transition: opacity var(--lm-enter) var(--lm-ease), color var(--lm-feedback) var(--lm-ease), border-color var(--lm-feedback) var(--lm-ease), background var(--lm-feedback) var(--lm-ease), scale var(--lm-press) var(--lm-ease);
+}
+.js-d6k[hidden] {
+    opacity: 0;
+    visibility: hidden;
 }
 
 /* ---------------- 主体（手机：话 → 星盘 → 转盘按钮） ---------------- */
@@ -310,7 +327,7 @@ body.is-turning .home-disc {
     position: absolute;
     inset: 0;
     transform: rotate(var(--dial-angle, 0deg));
-    transition: transform var(--lm-feedback) var(--lm-ease);
+    transition: transform var(--lm-travel) var(--lm-spring);
     background: radial-gradient(circle at 50% 24.5%, transparent calc(var(--dot) * 1.5), var(--gold-2) calc(var(--dot) * 1.6), transparent calc(var(--dot) * 1.95));
 }
 body.is-turning .home-ring-dot, body.is-turning .home-ring::after { transition: none; }
@@ -479,11 +496,8 @@ body.is-turning .home-ring-dot, body.is-turning .home-ring::after { transition: 
 .home-dial-hint {
     flex: 1;
     min-height: 46px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
+    display: grid;
+    place-items: center;
     text-align: center;
     font-size: 0.8rem;
     line-height: 1.6;
@@ -491,8 +505,19 @@ body.is-turning .home-ring-dot, body.is-turning .home-ring::after { transition: 
     color: var(--paper-3);
 }
 
-body.is-away .home-hint-idle {
-    display: none;
+/* 提示和“回到今天”占同一个位置，来去交接，周围不动。 */
+.home-dial-hint > *, .home-assist > * { grid-area: 1 / 1; }
+.home-hint-idle {
+    display: grid;
+    gap: 4px;
+}
+:is(.home-hint-idle, .home-hints) {
+    transition: opacity var(--lm-enter) var(--lm-ease), visibility var(--lm-enter);
+}
+body.is-away :is(.home-hint-idle, .home-hints), body:not(.is-away) .home-back {
+    opacity: 0;
+    visibility: hidden;
+    transition-duration: var(--lm-leave);
 }
 
 .home-back {
@@ -508,18 +533,20 @@ body.is-away .home-hint-idle {
     padding: 0 20px;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
-    transition: background var(--lm-feedback) var(--lm-ease), border-color var(--lm-feedback) var(--lm-ease), scale var(--lm-press) var(--lm-ease);
+    transition: opacity var(--lm-enter) var(--lm-ease), visibility var(--lm-enter), background var(--lm-feedback) var(--lm-ease), border-color var(--lm-feedback) var(--lm-ease), scale var(--lm-press) var(--lm-ease);
 }
 
-.home-back:hover,
 .home-back:focus-visible {
     background: rgba(236, 208, 154, 0.14);
     border-color: var(--gold);
     outline: none;
 }
-
-.home-back[hidden] {
-    display: none !important;
+@media (hover: hover) {
+    .home-back:hover {
+        background: rgba(236, 208, 154, 0.14);
+        border-color: var(--gold);
+        outline: none;
+    }
 }
 
 /* ---------------- 文字 ---------------- */
@@ -588,15 +615,23 @@ body.is-away .home-hint-idle {
     transition: transform var(--lm-feedback) var(--lm-ease);
 }
 
-.home-cta:hover,
 .home-cta:focus-visible {
     background: rgba(236, 208, 154, 0.14);
     border-color: var(--gold);
     outline: none;
 }
+@media (hover: hover) {
+    .home-cta:hover {
+        background: rgba(236, 208, 154, 0.14);
+        border-color: var(--gold);
+        outline: none;
+    }
+}
 
-.home-cta:hover svg {
-    transform: translateX(3px);
+@media (hover: hover) {
+    .home-cta:hover svg {
+        transform: translateX(3px);
+    }
 }
 
 .home-words .home-back {
@@ -670,22 +705,22 @@ body.is-reduced .home-hint-hold {
 
 /* 一位一格：格子留出上下余量再收回，Bodoni 的笔画不会被裁 */
 .home-time-num .hd {
+    position: relative;
     display: inline-block;
     overflow: hidden;
     padding: 0.1em 0;
     margin: -0.1em 0;
     vertical-align: top;
+    /* 数字从格子上下沿淡进淡出，不是被一刀切断 */
+    -webkit-mask-image: linear-gradient(transparent, #000 .14em, #000 calc(100% - .14em), transparent);
+    mask-image: linear-gradient(transparent, #000 .14em, #000 calc(100% - .14em), transparent);
 }
 
-.home-time-num .hd-in {
-    display: inline-block;
-    transform: translateY(8px);
-    transition: transform var(--lm-enter) var(--lm-ease);
-}
-
-body.is-ready .home-time-num .hd-in,
-body.is-reduced .home-time-num .hd-in {
-    transform: none;
+.home-time-num .hd-in { display: inline-block; }
+.home-time-num .hd-out {
+    position: absolute;
+    left: 0;
+    top: 0.1em;
 }
 
 .home-sr {
@@ -722,10 +757,16 @@ body.is-reduced .home-time-num .hd-in {
     color: rgba(246, 237, 228, 0.78);
 }
 
+.home-time-letter { transition: opacity var(--lm-enter) var(--lm-ease), visibility var(--lm-enter); }
 .home-time-letter[hidden] {
     display: inline-flex;
+    opacity: 0;
     visibility: hidden;
+    transition-duration: var(--lm-leave);
 }
+#home-letter-text, #home-meta > span, .home-status, #home-cta-label { display: inline-block; }
+.home-status { transition: opacity var(--lm-enter) var(--lm-ease); }
+.home-status.is-quiet { opacity: 0; transition: none; }
 
 .home-time-letter .num {
     color: var(--rose);
@@ -777,10 +818,6 @@ body.is-reduced .home-time-num .hd-in {
     text-decoration: none;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
-}
-
-.home-foot-link[hidden] {
-    display: none;
 }
 
 .home-foot-link + .home-foot-link::before {
@@ -953,9 +990,7 @@ body.is-ready .home-orbit {
 
     .home-cta { min-width: 14.6rem; justify-content: center; }
     .home-assist { display: grid; align-items: center; justify-items: start; min-height: 64px; }
-    .home-assist > * { grid-area: 1 / 1; }
-    .is-away .home-hints { visibility: hidden; }
-    .home-words .home-back:not([hidden]) {
+    .home-words .home-back {
         display: inline-flex;
         align-items: center;
     }
@@ -984,7 +1019,7 @@ body.is-ready .home-orbit {
     outline: 1px solid var(--gold);
     outline-offset: 3px;
 }
-.home-dial-btn:enabled:hover { border-color: var(--gold-2); }
+@media (hover: hover) { .home-dial-btn:enabled:hover { border-color: var(--gold-2); } }
 .home-time-letter, .home-meta-days { font-variant-numeric: tabular-nums; }
 #home-image-caption { overflow-wrap: anywhere; max-width: min(88vw, 22em); }
 .retry-link {

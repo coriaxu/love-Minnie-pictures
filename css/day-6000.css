@@ -313,9 +313,11 @@ body.is-day-6000 .home {
     opacity: 1;
 }
 
-#d6k-letter-close:hover {
-    background: rgba(245, 230, 200, 0.1);
-    transform: scale(1.08);
+@media (hover: hover) {
+    #d6k-letter-close:hover {
+        background: rgba(245, 230, 200, 0.1);
+        transform: scale(1.08);
+    }
 }
 
 /* 折起/展开切换按钮 —— 放在关闭按钮左侧 */
@@ -346,10 +348,12 @@ body.is-day-6000 .home {
     opacity: 1;
 }
 
-#d6k-letter-toggle:hover {
-    background: rgba(245, 230, 200, 0.1);
-    transform: scale(1.08);
-    color: #fff6e5;
+@media (hover: hover) {
+    #d6k-letter-toggle:hover {
+        background: rgba(245, 230, 200, 0.1);
+        transform: scale(1.08);
+        color: #fff6e5;
+    }
 }
 
 /* 折起态：信纸渐隐上移，按钮变金亮 */
@@ -524,9 +528,11 @@ body.is-day-6000 .home {
     pointer-events: auto;
 }
 
-.d6k-letter-btn:hover {
-    background: rgba(139, 58, 79, 0.1);
-    transform: scale(1.08);
+@media (hover: hover) {
+    .d6k-letter-btn:hover {
+        background: rgba(139, 58, 79, 0.1);
+        transform: scale(1.08);
+    }
 }
 
 /* ============================================================
@@ -667,10 +673,12 @@ body.is-day-6000 .home {
     box-shadow: 0 4px 12px rgba(155, 61, 90, 0.3);
 }
 
-.d6k-nav-link:not(.is-active):hover {
-    color: #6A2B3D;
-    text-decoration: underline;
-    text-underline-offset: 4px;
+@media (hover: hover) {
+    .d6k-nav-link:not(.is-active):hover {
+        color: #6A2B3D;
+        text-decoration: underline;
+        text-underline-offset: 4px;
+    }
 }
 
 /* 装饰星星 — 散布在 hero 周围 */

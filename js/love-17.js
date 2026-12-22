@@ -132,7 +132,7 @@ export function startConstellation({ disc, years, iso, preview, geometry, greet 
     // ------------------------------------------------------------
     let progress = 0;
     let dim = 0;            // 金星底光 0..1
-    let settled = false;    // 结尾的安静状态
+    let calm = 0;           // 0 是刚连完最亮的样子，1 是结尾安静的样子
     const litAt = [];       // 每颗星被连上的时刻
     let raf = 0;
 
@@ -184,10 +184,10 @@ export function startConstellation({ disc, years, iso, preview, geometry, greet 
         if (!pts.length) return;
 
         // 金线：一层宽而淡的光，一层细而亮的线
-        const lineAlpha = settled ? 0.5 : 0.85;
+        const lineAlpha = 0.85 - 0.35 * calm;
         ctx.save();
         ctx.shadowColor = 'rgba(236, 192, 111, 0.6)';
-        ctx.shadowBlur = settled ? 4 : 8;
+        ctx.shadowBlur = 8 - 4 * calm;
         strokePath(progress, lineAlpha * 0.35, Math.max(2.2, size * 0.006));
         ctx.restore();
         strokePath(progress, lineAlpha, Math.max(0.9, size * 0.0019));
@@ -199,7 +199,7 @@ export function startConstellation({ disc, years, iso, preview, geometry, greet 
             const since = lit ? now - litAt[i] : Infinity;
             const flare = lit && since < 700 && !reduced.matches ? Math.sin((since / 700) * Math.PI) : 0;
             const r = base * (lit ? 2.1 : 1.8) * (1 + flare * 1.6);
-            const a = lit ? (settled ? 0.95 : 1) : 0.55 * dim + 0.25 * dim * Math.sin(now / 520 + i);
+            const a = lit ? 1 - 0.05 * calm : 0.55 * dim + 0.25 * dim * Math.sin(now / 520 + i);
             if (a <= 0) continue;
             const halo = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * (lit ? 5 : 3.5));
             halo.addColorStop(0, `rgba(255, 226, 160, ${(a * (lit ? 0.45 : 0.25)).toFixed(3)})`);
@@ -215,13 +215,13 @@ export function startConstellation({ disc, years, iso, preview, geometry, greet 
         }
 
         // 年份：连上时浮出来，停一下再淡去；第一颗多停一会儿
-        if (!settled) {
+        if (calm < 1) {
             for (let i = 0; i < SEGMENTS; i++) {
                 if (litAt[i] === undefined) continue;
                 const since = now - litAt[i];
                 const hold = i === 0 ? 2600 : 1500;
                 const alpha = since < 260 ? since / 260 : since < 260 + hold ? 1 : Math.max(0, 1 - (since - 260 - hold) / 600);
-                label(i, i === 0 ? alpha : alpha * 0.92);
+                label(i, (i === 0 ? alpha : alpha * 0.92) * (1 - calm));
             }
         }
     }
@@ -274,7 +274,7 @@ export function startConstellation({ disc, years, iso, preview, geometry, greet 
         cancelAnimationFrame(raf);
         closeCard();
         hideStart();
-        settled = false;
+        calm = 0;
         progress = 0;
         dim = 0;
         litAt.length = 0;
@@ -315,12 +315,24 @@ export function startConstellation({ disc, years, iso, preview, geometry, greet 
         raf = requestAnimationFrame(step);
     }
 
+    function calmDown(from) {
+        const t0 = performance.now();
+        const step = (now) => {
+            const t = ease(Math.min(1, Math.max(0, now - t0) / 700));
+            progress = from + (SEGMENTS - from) * t;
+            calm = t;
+            draw(now);
+            if (t < 1) raf = requestAnimationFrame(step);
+        };
+        raf = requestAnimationFrame(step);
+    }
+
     // arrived：是真的连到了今天（有一点光），还是跳过 / 直接显示
     function finish(arrived) {
         cancelAnimationFrame(raf);
         hideStart();
+        const from = playing ? progress : SEGMENTS;
         playing = false;
-        progress = SEGMENTS;
         dim = 1;
         for (let i = 0; i < SEGMENTS; i++) if (litAt[i] === undefined) litAt[i] = -1e9;
         setPhase('done');
@@ -328,13 +340,16 @@ export function startConstellation({ disc, years, iso, preview, geometry, greet 
             body.classList.add('l17-arrive');
             arrivalTimer = setTimeout(() => body.classList.remove('l17-arrive'), 1600);
         }
-        // 先把线留在最亮处一会儿，再退成安静的样子
-        draw(performance.now());
+        // 线在最亮处留一会儿，再慢慢安静下来。中途跳过的，把剩下的线快快连完。
         clearTimeout(settleTimer);
-        settleTimer = setTimeout(() => {
-            settled = true;
+        if (reduced.matches || !arrived && from === SEGMENTS) {
+            progress = SEGMENTS;
+            calm = 1;
             draw(performance.now());
-        }, arrived ? 1200 : 0);
+            window.LoveMotion?.enter(canvas);
+        } else {
+            settleTimer = setTimeout(() => calmDown(from), arrived ? 1200 : 0);
+        }
         greet(statusLine);
         note.classList.add('is-shown');
         // 预览不占用正式当天的第一次打开。
@@ -343,11 +358,18 @@ export function startConstellation({ disc, years, iso, preview, geometry, greet 
         }
     }
 
+    // 往现成的版面里加东西：旁边的滑开让位，不是被顶开
+    function slip(around, add) {
+        const before = around.map(el => el.getBoundingClientRect());
+        add();
+        around.forEach((el, k) => window.LoveMotion?.settle(el, before[k]));
+    }
+
     // 一行小注：告诉她金星能点
     const note = document.createElement('p');
     note.className = 'l17-note';
     note.innerHTML = `<span class="ts-u">${hanNum(SEGMENTS)}颗金星，</span><span class="ts-u">各是一个 12 月 10 日。</span><wbr><span class="ts-u">轻点一颗，</span><span class="ts-u">看看是哪一年。</span>`;
-    document.getElementById('home-meta').after(note);
+    slip([...document.querySelectorAll('.home-words > *, .home-stage')], () => document.getElementById('home-meta').after(note));
 
     // ------------------------------------------------------------
     // 轻点金星：是哪一年、第几周年
@@ -457,6 +479,13 @@ export function startConstellation({ disc, years, iso, preview, geometry, greet 
     function redraw() {
         closeCard();
         layout();
+        if (body.classList.contains('l17-done')) {
+            // 改窗口大小时正好在收尾，就直接停在结尾
+            cancelAnimationFrame(raf);
+            clearTimeout(settleTimer);
+            progress = SEGMENTS;
+            calm = 1;
+        }
         draw(performance.now());
     }
 
@@ -482,7 +511,8 @@ export function startConstellation({ disc, years, iso, preview, geometry, greet 
                 event.stopPropagation();
                 play();
             });
-            bar.appendChild(btn);
+            slip([...bar.children], () => bar.appendChild(btn));
+            window.LoveMotion?.enter(btn);
         });
     }
 

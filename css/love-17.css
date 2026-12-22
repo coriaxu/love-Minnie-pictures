@@ -72,7 +72,7 @@ body.l17-arrive .home-moon-halo {
 }
 .l17-start.is-shown { opacity: 1; scale: 1; }
 .l17-start svg { width: 1.05em; height: 1.05em; fill: var(--gold, #ecd09a); }
-.l17-start:hover { background: rgba(40, 24, 60, 0.78); }
+@media (hover: hover) { .l17-start:hover { background: rgba(40, 24, 60, 0.78); } }
 .l17-start:focus-visible { outline: 1px solid var(--gold, #ecd09a); outline-offset: 5px; }
 @media (prefers-reduced-motion: no-preference) {
     .l17-start.is-shown { animation: l17-breathe 2.6s var(--lm-in-out) 700ms 1; }

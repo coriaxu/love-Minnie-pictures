@@ -19,11 +19,17 @@
     <!-- 字体全部本地托管：手机不挂 VPN 也能打开。Bodoni Moda 只给数字，@font-face 在 day-6000.css -->
     <link rel="preload" href="fonts/memorial/bodoni-moda-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="fonts/wenkai/lxgwwenkaiscreen.css">
-    <link rel="stylesheet" href="css/motion.css?v=2">
-    <link rel="stylesheet" href="css/home.css?v=2.5">
-    <link rel="stylesheet" href="css/day-6000.css?v=12.4">
-    <link rel="stylesheet" href="css/love-17.css?v=6">
+    <link rel="stylesheet" href="css/motion.css?v=3">
+    <link rel="stylesheet" href="css/home.css?v=2.6">
+    <link rel="stylesheet" href="css/day-6000.css?v=12.5">
+    <link rel="stylesheet" href="css/love-17.css?v=7">
     <link rel="prefetch" href="gallery.html">
+    <!-- 从画廊回来时，等窗里的画摆好再画第一帧，画才接得上。平时打开不等脚本 -->
+    <script>
+        try {
+            if (sessionStorage.getItem('lm-art-travel')) document.head.append(Object.assign(document.createElement('link'), { rel: 'expect', href: '#home-placed', blocking: 'render' }));
+        } catch { /* 隐私模式直接显示 */ }
+    </script>
 </head>
 
 <body class="home-page">
@@ -51,9 +57,9 @@
                 <span class="home-time-rule" aria-hidden="true"></span>
                 <span class="home-time-letter" id="home-letter-line">
                     <svg class="home-heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.4 10.8 19.3C6.2 15.2 3.4 12.6 3.4 9.4 3.4 6.8 5.4 4.9 8 4.9c1.5 0 2.9.7 4 1.9 1.1-1.2 2.5-1.9 4-1.9 2.6 0 4.6 1.9 4.6 4.5 0 3.2-2.8 5.8-7.4 9.9z" /></svg>
-                    <span>第 <span class="num" id="home-letter-num"></span> 封画信</span>
+                    <span id="home-letter-text">第 <span class="num" id="home-letter-num"></span> 封画信</span>
                 </span>
-                <span class="home-time-moon">
+                <span class="home-time-moon" id="home-moon-line">
                     <span class="home-moon-phase" id="home-moon-phase" aria-hidden="true"></span>
                     <span id="home-moon-name"></span>
                 </span>
@@ -93,9 +99,11 @@
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" /></svg>
                     </button>
                     <div class="home-dial-hint">
-                        <span class="home-hint-idle">轻点拆信<span class="home-hint-hold">，长按等雾散开</span></span>
-                        <span class="home-hint-idle">转动月轮，翻看近 30 天</span>
-                        <button type="button" class="home-back js-back" hidden>回到今天</button>
+                        <span class="home-hint-idle">
+                            <span>轻点拆信<span class="home-hint-hold">，长按等雾散开</span></span>
+                            <span>转动月轮，翻看近 30 天</span>
+                        </span>
+                        <button type="button" class="home-back js-back">回到今天</button>
                     </div>
                     <button type="button" class="home-dial-btn" id="home-next" aria-label="后一天" disabled>
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5" /></svg>
@@ -106,17 +114,17 @@
             <!-- 右：话（手机上在星盘上方） -->
             <div class="home-words">
                 <h1 class="home-greet">
-                    <span class="ts-u">熊老婆，</span><wbr><span class="ts-u home-status" id="home-status" aria-live="polite">正在翻开画信。</span>
+                    <span class="ts-u">熊老婆，</span><wbr><span class="ts-u home-status" id="home-status" aria-live="polite">正在翻开画信册。</span>
                 </h1>
                 <p id="home-image-caption" class="home-meta" role="status" hidden></p>
                 <button type="button" id="home-retry" class="retry-link" hidden>重新加载</button>
-                <p class="home-meta" id="home-meta" aria-live="polite"></p>
+                <p class="home-meta" id="home-meta" aria-live="polite"><span></span></p>
                 <a class="home-cta" id="home-cta" href="gallery.html">
                     <span id="home-cta-label">拆开今天的画信</span>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6.5 18.5 12 13 17.5" /></svg>
                 </a>
                 <div class="home-assist">
-                    <button type="button" class="home-back home-back-quiet js-back" hidden>回到今天</button>
+                    <button type="button" class="home-back home-back-quiet js-back">回到今天</button>
                     <ul class="home-hints">
                         <li class="home-hint-hold">
                             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="3.2" /></svg>
@@ -149,9 +157,10 @@
         <p class="home-noscript"><a href="gallery.html">打开画廊，看看今天的画与话。</a></p>
     </noscript>
 
-    <script src="js/motion.js?v=2"></script>
-    <script src="js/home.js?v=2.8"></script>
-    <script src="js/day-6000.js?v=12.4" defer></script>
+    <script src="js/motion.js?v=3"></script>
+    <script src="js/home.js?v=2.9"></script>
+    <span id="home-placed" hidden></span>
+    <script src="js/day-6000.js?v=12.5" defer></script>
     <script src="js/anniversary-effects.js?v=12.1" defer></script>
 </body>
 

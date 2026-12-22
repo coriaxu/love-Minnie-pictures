@@ -1,9 +1,11 @@
 """对正在预览的画廊重放手机拖动、连续翻画和慢图返回。使用 Python Playwright 和 Chrome。"""
 
 import argparse
+import re
+from math import cos, radians, sin
 from urllib.parse import quote, urlencode, urljoin
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import Error, expect, sync_playwright
 
 
 def touch(session, event, x=None, y=None):
@@ -53,6 +55,23 @@ def check(base):
         expect(page.locator("#detail-hint")).to_have_text("已经是最新一封")
         expect(art).to_have_attribute("data-date", newest["date"])
 
+        # 往下拉一点再放开，画回到原处；拉得够远就收起，不留影子和空位。
+        rect = media.bounding_box()
+        cx, cy = rect["x"] + rect["width"] / 2, rect["y"] + rect["height"] / 2
+        for reach, stays in [(50, True), (260, False)]:
+            touch(session, "touchStart", cx, cy)
+            for step in range(1, 9):
+                touch(session, "touchMove", cx, cy + reach * step / 8)
+            page.wait_for_timeout(120)
+            touch(session, "touchEnd")
+            if stays:
+                expect(media).to_have_css("transform", "none")
+                expect(page.locator("#detail-modal")).to_be_visible()
+            else:
+                expect(page.locator("#detail-modal")).to_be_hidden()
+        page.locator("#today-hero-art").click()
+        expect(art).to_have_attribute("data-date", newest["date"])
+
         # 截住第一张原图，等第二次翻页完成后才放行。先到的操作不能覆盖最后的选择。
         pending = []
         path = urljoin(base, "images/" + quote(previous["filename"]))
@@ -63,11 +82,14 @@ def check(base):
         expect(notice).to_be_visible()
         _, month, day = map(int, previous["date"].split("-"))
         expect(notice).to_contain_text(f"{month}月{day}日")
-        expect(art).to_have_attribute("data-date", newest["date"])
+        # 原图没到，小图先把这一封换上来，不让她对着旧画等。
+        expect(art).to_have_attribute("data-date", previous["date"])
         page.keyboard.press("ArrowLeft")
         expect(art).to_have_attribute("data-date", earlier["date"])
-        with page.expect_event("requestfinished", predicate=lambda request: request.url == path):
+        try:
             pending[0].continue_()
+        except Error:
+            pass  # 翻走以后页面已经放弃这次下载
         page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
         expect(art).to_have_attribute("data-date", earlier["date"])
         expect(notice).to_be_hidden()
@@ -114,6 +136,12 @@ def check(base):
                     break
                 page.locator("#cal-next").click()
 
+        # 旧月、旧页和远处的画都退干净，不在页面里留影子。
+        page.locator('a[data-view="corridor"]:visible').click()
+        for month in (5, 1, 8, 0):
+            page.locator(".month-chip").nth(month).click()
+        expect(page.locator(".lm-leaving, .is-leaving")).to_have_count(0)
+
         # 减少动态效果时，滑块仍可直接定位到长廊两端。
         page.emulate_media(reduced_motion="reduce", color_scheme="dark")
         page.locator('a[data-view="corridor"]:visible').click()
@@ -125,6 +153,19 @@ def check(base):
         expect(slider).to_have_attribute("aria-valuetext", newest["date"])
         page.emulate_media(reduced_motion="no-preference")
 
+        # 首页按住月轮拖，光圈连着手指走；松手落在整格上。
+        page.goto(base + "?" + urlencode({"date": newest["date"]}), wait_until="domcontentloaded")
+        expect(page.locator("#home-moon")).to_have_attribute("data-date", newest["date"])
+        disc = page.locator("#home-disc").bounding_box()
+        ox, oy, reach = disc["x"] + disc["width"] / 2, disc["y"] + disc["height"] / 2, disc["width"] * .38
+        touch(session, "touchStart", ox, oy - reach)
+        for degrees in range(4, 66, 4):
+            touch(session, "touchMove", ox - reach * sin(radians(degrees)), oy - reach * cos(radians(degrees)))
+        angle = "() => parseFloat(document.getElementById('home-ring').style.getPropertyValue('--dial-angle'))"
+        page.wait_for_function(f"Math.abs(({angle})() + 64) < 1", timeout=1000)  # 触摸在下一帧才生效
+        touch(session, "touchEnd")
+        assert page.evaluate(angle) == -60, page.evaluate(angle)
+
         # 动效脚本偶尔断网时，首页和画廊仍应能阅读。
         page.route("**/js/motion.js*", lambda route: route.abort())
         page.goto(base + "?" + urlencode({"date": newest["date"]}), wait_until="domcontentloaded")
@@ -133,6 +174,44 @@ def check(base):
         moon.click()
         page.locator("#today-hero-art").click()
         expect(art).to_have_attribute("data-date", newest["date"])
+        page.unroute("**/js/motion.js*")
+
+        # 目录还没到就切走再切回来，长廊到齐后仍点得动。
+        held = []
+        page.route("**/data.json*", lambda route: held.append(route))
+        page.goto(base + "gallery.html?slow#corridor", wait_until="domcontentloaded")
+        for view in ("calendar", "corridor"):
+            page.locator(f'a[data-view="{view}"]:visible').click()
+        for route in held:
+            route.continue_()
+        page.unroute("**/data.json*")
+        page.locator(".cor-item").first.click()
+        expect(page.locator("#detail-modal")).to_have_class(re.compile(r"\bopen\b"))
+
+        # 桌面普通屏：滚轮停得下来，接着横滚不被拽回；连点翻页时按钮留在鼠标下面。
+        desk = browser.new_page(viewport={"width": 1440, "height": 900})
+        desk.on("pageerror", lambda error: errors.append(str(error)))
+        desk.goto(base + "gallery.html#corridor", wait_until="domcontentloaded")
+        expect(desk.locator(".cor-img.is-loaded").first).to_be_visible()
+        desk.mouse.move(700, 400)
+        desk.mouse.wheel(0, 120)
+        desk.wait_for_function("document.getElementById('corridor-scroll').scrollLeft >= 119")
+        desk.mouse.wheel(300, 0)
+        desk.wait_for_function("document.getElementById('corridor-scroll').scrollLeft >= 415", timeout=3000)
+        desk.locator('a[data-view="today"]:visible').click()
+        desk.locator("#today-hero-art").click()
+        back = desk.locator("#detail-prev")
+        expect(desk.locator("#detail-modal")).to_have_class(re.compile(r"\bopen\b"))
+        spots = set()
+        back.hover()
+        for item in letters[1:7]:
+            desk.mouse.down()
+            desk.mouse.up()
+            expect(desk.locator("#detail-image")).to_have_attribute("data-date", item["date"])
+            desk.wait_for_function("!document.querySelector('.detail-side').getAnimations().length")
+            spots.add(round(back.bounding_box()["x"]))
+        assert len(spots) <= 2, spots  # 竖画换到第一幅横画时最多挪一次
+
         assert not errors, errors
         browser.close()
 
@@ -141,4 +220,4 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("url", nargs="?", default="http://127.0.0.1:5177/")
     check(parser.parse_args().url.rstrip("/") + "/")
-    print("通过：手机跟手、取消回位、边界提示、慢图连续翻页、横竖屏胶卷、翻月定位、减少动态效果、动效断网后拆信。")
+    print("通过：手机跟手、取消回位、下拉收起、边界提示、慢图连续翻页、横竖屏胶卷、翻月定位、旧内容退场、月轮跟手、减少动态效果、动效断网后拆信、目录迟到、滚轮停稳、连点翻页。")

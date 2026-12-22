@@ -33,7 +33,8 @@
     };
 
     const params = new URLSearchParams(window.location.search);
-    const { preference = matchMedia('(prefers-reduced-motion: reduce)'), enter = () => {} } = window.LoveMotion || {};
+    const { preference = matchMedia('(prefers-reduced-motion: reduce)'), enter = () => {}, play = () => {}, settle = () => {},
+        swap = (el, update) => update() } = window.LoveMotion || {};
 
     const today = (() => {
         const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(params.get('date') || '');
@@ -75,7 +76,7 @@
     const ringEl = document.getElementById('home-ring');
     const moon = document.getElementById('home-moon');
     const status = document.getElementById('home-status');
-    const meta = document.getElementById('home-meta');
+    const meta = document.getElementById('home-meta').firstElementChild;
     const cta = document.getElementById('home-cta');
     const ctaLabel = document.getElementById('home-cta-label');
     const prevBtn = document.getElementById('home-prev');
@@ -86,6 +87,8 @@
     const letterNumEl = document.getElementById('home-letter-num');
     const moonPhaseEl = document.getElementById('home-moon-phase');
     const moonNameEl = document.getElementById('home-moon-name');
+    const moonLine = document.getElementById('home-moon-line');
+    const letterText = document.getElementById('home-letter-text');
 
     body.classList.toggle('is-reduced', preference.matches);
 
@@ -230,11 +233,25 @@
     const artLayers = [...moon.querySelectorAll('.home-moon-art')];
     let front = 0;
 
+    // 出错的两行字插进来或撤走时，上下的内容滑到新位置，不是被顶开。
+    const words = document.querySelector('.home-words');
+    const shifting = [words.querySelector('.home-greet'), meta.parentElement, cta, words.querySelector('.home-assist'), document.querySelector('.home-stage')];
+    function showTrouble(text, action) {
+        if (!text && !action && failedCaption.hidden && retry.hidden) return;
+        const before = shifting.map(el => el.getBoundingClientRect());
+        const fresh = [!!text && failedCaption.hidden && failedCaption, !!action && retry.hidden && retry];
+        failedCaption.textContent = text;
+        failedCaption.hidden = !text;
+        if (action) retry.textContent = action;
+        retry.hidden = !action;
+        shifting.forEach((el, k) => settle(el, before[k]));
+        fresh.forEach(el => el && enter(el));
+    }
+
     function showArt(src) {
         if (src === artSrc) return;
         artSrc = src;
-        failedCaption.hidden = true;
-        retry.hidden = true;
+        if (catalogState !== 'error') showTrouble('', '');
         const token = ++artToken;
         delete moon.dataset.date;
         moon.setAttribute('aria-busy', String(!!src));
@@ -263,15 +280,25 @@
             if (token !== artToken) return;
             moon.classList.remove('has-art', 'is-swapping');
             moon.setAttribute('aria-busy', 'false');
-            failedCaption.textContent = entryFor(addDays(today, -offset))?.loveLetter || '这幅画暂时没能打开。';
-            status.textContent = '这封信的画没加载好。';
-            failedCaption.hidden = !failedCaption.textContent;
-            retry.textContent = '重新加载图片';
-            retry.hidden = false;
-            enter(retry, 0, 3);
+            swap(status, () => { status.textContent = '这封信的画没加载好。'; });
+            showTrouble(entryFor(addDays(today, -offset))?.loveLetter || '这幅画暂时没能打开。', '重新加载图片');
         };
         img.src = src;
     }
+
+    // 从画廊回来：今天那幅画正往月洞窗里收。画已经在手里，先摆进窗，不用等目录。
+    try {
+        const travel = JSON.parse(sessionStorage.getItem('lm-art-travel'));
+        if (travel?.src && travel.to === location.href && travel.date === todayISO && Date.now() - travel.at < 10000) {
+            const art = `url("${new URL(travel.src, location.href).href}")`;
+            artSrc = travel.src;
+            artLayers[front].style.backgroundImage = art;
+            artLayers[front].classList.add('is-current');
+            moon.style.setProperty('--art', art);
+            moon.dataset.date = todayISO;
+            moon.classList.add('has-art');
+        }
+    } catch { /* 读不到就等目录 */ }
 
     // ------------------------------------------------------------
     // 文字与链接：跟着选中的那一天走
@@ -285,10 +312,8 @@
     function renderStatus(entry, isToday) {
         if (catalogState === 'error') {
             status.textContent = '画信目录暂时没打开。';
-            retry.textContent = '重新加载目录';
-            retry.hidden = false;
         } else if (catalogState === 'loading') {
-            status.textContent = '正在翻开画信。';
+            status.textContent = '正在翻开画信册。';
         } else if (isToday) {
             status.textContent = anniversaryGreeting || (entry ? '今天的画信到了。' : '今天这封还在路上。');
         } else {
@@ -296,10 +321,10 @@
         }
     }
 
-    // 天数一位一格：第一次打开时从下面逐位升上来；转月轮时只有变了的那几位滚一下，
-    // 往回转从上面落下、往前转从下面升起。读屏读的是整数，不是一个个数字
+    // 天数一位一格，只有变了的那几位滚过去：往回翻从上面落下，往前翻从下面升起。
+    // 读屏读的是整数，不是一个个数字
     let shownDays = 0;
-    function setDayNum(n) {
+    function setDayNum(n, moving) {
         const str = String(n);
         const cells = dayNumEl.querySelectorAll('.hd-in');
         if (cells.length !== str.length) {
@@ -310,83 +335,93 @@
             dayNumEl.querySelector('.home-sr').textContent = str;
             cells.forEach((cell, k) => {
                 if (cell.textContent === str[k]) return;
+                cell.parentElement.querySelector('.hd-out')?.remove();
+                if (moving) {
+                    const old = document.createElement('span');
+                    old.className = 'hd-out';
+                    old.textContent = cell.textContent;
+                    cell.after(old);
+                    const away = play(old, [{ translate: '0 0' }, { translate: `0 ${-direction * 110}%` }], 'travel', { fill: 'forwards' });
+                    away ? away.finished.then(() => old.remove(), () => old.remove()) : old.remove();
+                    play(cell, [{ translate: `0 ${direction * 110}%` }, { translate: '0 0' }], 'travel');
+                }
                 cell.textContent = str[k];
-                if (!body.classList.contains('is-turning')) enter(cell, 0, direction * 6);
             });
         }
         shownDays = n;
     }
 
-    function render(ringChanged = true) {
+    // moving：这次变化要不要交代来去。手指还按着月轮、按住方向键连翻时直接换，跟得上手。
+    // x：新内容从哪边来，往回翻从左边，往前翻从右边。
+    function render({ moving = body.classList.contains('is-ready'), x = 0, ring = true } = {}) {
+        const change = moving ? swap : (el, update) => update();
         const d = addDays(today, -offset);
         const md = `${d.getMonth() + 1}月${d.getDate()}日`;
         const n = Math.max(1, daysBetween(START, d) + 1);
         const isToday = offset === 0;
         const entry = entryFor(d);
-        const oldStatus = status.textContent;
-        const oldLabel = ctaLabel.textContent;
-        if (ringChanged !== false) refreshRing();
-        showArt(entry ? `images/${entry.filename}` : null);
-        renderStatus(entry, isToday);
-        meta.innerHTML = [
-            unit(md),
-            unit(`星期${WEEKDAYS[d.getDay()]}`)
-        ].join(sep) + `<span class="home-meta-days">${sep}${unit(`在一起的第 <span class="num">${n}</span> 天`)}</span>`;
+        const loading = catalogState === 'loading';
+        if (ring) refreshRing();
+        if (!loading || !isToday) showArt(entry ? `images/${entry.filename}` : null);
+        if (catalogState === 'error') showTrouble('', '重新加载目录');
+        change(status, () => renderStatus(entry, isToday));
+        change(meta, () => {
+            meta.innerHTML = [
+                unit(md),
+                unit(`星期${WEEKDAYS[d.getDay()]}`)
+            ].join(sep) + `<span class="home-meta-days">${sep}${unit(`在一起的第 <span class="num">${n}</span> 天`)}</span>`;
+        }, x);
 
         // 时间（桌面左栏）
-        setDayNum(n);
+        setDayNum(n, moving);
+        const wasHidden = letterLine.hidden;
         letterLine.hidden = !entry;
-        letterNumEl.textContent = entry ? letterDates.indexOf(entry.date) + 1 : '';
+        if (entry) (wasHidden ? (el, update) => update() : change)(letterText, () => { letterNumEl.textContent = letterDates.indexOf(entry.date) + 1; }, x);
         const age = moonAge(d);
-        paintMoonPhase(moonPhaseEl, age, 12);
-        moonNameEl.textContent = `${isToday ? '今晚' : '那晚'} · ${moonName(age)}`;
+        change(moonLine, () => {
+            paintMoonPhase(moonPhaseEl, age, 12);
+            moonNameEl.textContent = `${isToday ? '今晚' : '那晚'} · ${moonName(age)}`;
+        }, x);
 
         // 只有月轮上选中的旧信才需要直达详情。其余情况交给画廊显示最新一封。
         const past = !isToday && entry;
         let label = '去画廊看看';
         if (past) label = '拆开这一封';
-        else if (entry) label = '拆开今天的画信';
+        else if (entry || loading && isToday) label = '拆开今天的画信';
         else if (isToday && letterDates.length) {
             label = letterDates.at(-1) === isoOf(addDays(d, -1)) ? '先看看昨天的' : '先读最近一封';
         }
-        ctaLabel.textContent = label;
+        const arrow = ctaLabel.nextElementSibling;
+        const arrowWas = moving && ctaLabel.textContent !== label && arrow.getBoundingClientRect();
+        change(ctaLabel, () => { ctaLabel.textContent = label; });
+        if (arrowWas) settle(arrow, arrowWas);
         moon.setAttribute('aria-label', past ? `拆开${md}的画信` : label);
         moon.href = cta.href = withPreview(past ? `gallery.html?day=${entry.date}` : 'gallery.html');
 
         // 转盘按钮
         body.classList.toggle('is-away', !isToday);
-        backBtns.forEach((btn) => { btn.hidden = isToday; });
         prevBtn.disabled = offset >= RING_DAYS - 1;
         nextBtn.disabled = isToday;
-        if (body.classList.contains('is-ready') && !body.classList.contains('is-turning')) {
-            if (oldStatus !== status.textContent) enter(status);
-            if (oldLabel !== label) enter(ctaLabel, 0, 2);
-        }
     }
 
+    const rhythmLeave = window.LoveMotion?.rhythm.leave || 0;
+    let selectedAt = 0;
     function select(k, { haptic = false } = {}) {
         const next = Math.max(0, Math.min(RING_DAYS - 1, k));
         if (next === offset) return;
         ringDots[offset].classList.remove('is-selected');
         ringDots[next].classList.add('is-selected');
         const direction = Math.sign(next - offset);
-        const wasToday = offset === 0;
         // 跨过零点时走较短的弧，不让光圈绕盘一周。
         const delta = ((next - offset + RING_DAYS * 1.5) % RING_DAYS) - RING_DAYS / 2;
         dialAngle -= delta * RING_STEP;
         ringEl.style.setProperty('--dial-angle', dialAngle + 'deg');
         if (hold) resetGesture();
         offset = next;
-        render(false);
-        if (!body.classList.contains('is-turning')) {
-            enter(meta, 0, -direction * 4);
-            enter(letterNumEl);
-            enter(moonNameEl);
-            if (wasToday || !offset) {
-                enter(document.querySelector('.home-dial-hint'));
-                enter(document.querySelector('.home-assist'));
-            }
-        }
+        const now = performance.now();
+        const hurried = now - selectedAt < rhythmLeave;
+        selectedAt = now;
+        render({ ring: false, x: -direction * 10, moving: !hurried && !body.classList.contains('is-turning') });
         if (haptic && navigator.vibrate) navigator.vibrate(4);
     }
 
@@ -407,53 +442,74 @@
     });
 
     retry.addEventListener('click', () => {
-        retry.hidden = true;
         if (catalogState === 'error') {
             catalogState = 'loading';
+            showTrouble('', '');
             render();
-            loadData().then(render);
+            loadData().then(() => render());
         } else {
             const src = artSrc;
             artSrc = null;
-            renderStatus(entryFor(addDays(today, -offset)), offset === 0);
+            swap(status, () => renderStatus(entryFor(addDays(today, -offset)), offset === 0));
             showArt(src);
         }
     });
+    // 目录通常一眨眼就到。先不说“正在翻开”，等过了一会儿还没到再说，免得一句话刚出现就改口。
+    status.classList.add('is-quiet');
     render();
-    loadData().then(render);
+    const speakUp = setTimeout(() => status.classList.remove('is-quiet'), 400);
+    loadData().then(() => {
+        clearTimeout(speakUp);
+        const quiet = status.classList.contains('is-quiet');
+        render({ moving: !quiet && body.classList.contains('is-ready') });
+        status.classList.remove('is-quiet');
+    });
 
     // ------------------------------------------------------------
     // 转月轮：手指在星盘上转，按角度选中那一天（正上方是今天，逆时针往回）
     // ------------------------------------------------------------
     let drag = null;
 
-    const pickFromPointer = (event) => {
+    // 手指在盘面上的角度，从正上方逆时针数
+    const angleAt = (event) => {
         const r = disc.getBoundingClientRect();
         const dx = event.clientX - (r.left + r.width / 2);
         const dy = event.clientY - (r.top + r.height / 2);
-        if (Math.hypot(dx, dy) < r.width * 0.2) return; // 太靠近中心，角度不稳
-        const clockwise = (Math.atan2(dx, -dy) * 180) / Math.PI;
-        const counter = (360 - clockwise) % 360;
-        select(Math.round(counter / RING_STEP) % RING_DAYS, { haptic: true });
+        if (Math.hypot(dx, dy) < r.width * 0.2) return null; // 太靠近中心，角度不稳
+        return (360 - (Math.atan2(dx, -dy) * 180) / Math.PI) % 360;
     };
+    const pick = (angle) => select(Math.round(angle / RING_STEP) % RING_DAYS, { haptic: true });
 
     disc.addEventListener('pointerdown', (event) => {
         if (!event.isPrimary || event.button !== 0 || moon.contains(event.target)) return;
         const r = disc.getBoundingClientRect();
         const dist = Math.hypot(event.clientX - (r.left + r.width / 2), event.clientY - (r.top + r.height / 2));
         if (dist > r.width * 0.54) return; // 星盘外的角落不算
-        drag = event.pointerId;
+        const angle = angleAt(event);
+        if (angle === null) return;
+        drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
         try { disc.setPointerCapture(event.pointerId); } catch (err) { /* 老浏览器没有也能用 */ }
-        body.classList.add('is-turning');
-        pickFromPointer(event);
+        // 点一下，光圈走过去；拖起来以后才贴着手指
+        pick(angle);
     });
     disc.addEventListener('pointermove', (event) => {
-        if (drag === event.pointerId) pickFromPointer(event);
+        if (drag?.id !== event.pointerId) return;
+        if (!body.classList.contains('is-turning')) {
+            if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
+            body.classList.add('is-turning');
+        }
+        const angle = angleAt(event);
+        if (angle === null) return;
+        pick(angle);
+        // 日子一格一格换，光圈跟着手指连续走，松手再落到最近的一格
+        const exact = -angle + 360 * Math.round((dialAngle + angle) / 360);
+        ringEl.style.setProperty('--dial-angle', exact + 'deg');
     });
     const endDrag = (event) => {
-        if (drag !== event.pointerId) return;
+        if (drag?.id !== event.pointerId) return;
         drag = null;
         body.classList.remove('is-turning');
+        ringEl.style.setProperty('--dial-angle', dialAngle + 'deg');
     };
     disc.addEventListener('pointerup', endDrag);
     disc.addEventListener('pointercancel', endDrag);
@@ -697,6 +753,7 @@
     function resetGesture() {
         endHold();
         drag = null;
+        ringEl.style.setProperty('--dial-angle', dialAngle + 'deg');
         body.classList.remove('is-holding', 'is-turning');
     }
     window.addEventListener('pagehide', resetGesture);
@@ -718,14 +775,13 @@
             size: lastSize, base, ratio: dpr(),
             points: [...stars.map(([k, year]) => ({ ...dots[k], year })), { x: lastSize / 2, y: lastSize * (0.5 - RING_RADIUS / 100) }]
         });
-        import('./love-17.js?v=7').then(({ startConstellation }) => {
+        import('./love-17.js?v=8').then(({ startConstellation }) => {
             onDiscResize = startConstellation({
                 disc, years, iso: todayISO, geometry, preview: previewStars || params.has('date'),
                 greet(line) {
                     anniversaryGreeting = line;
                     if (offset !== 0 || catalogState !== 'ready') return;
-                    renderStatus(entryFor(today), true);
-                    enter(status);
+                    swap(status, () => renderStatus(entryFor(today), true));
                 }
             });
         }).catch(error => console.warn('星座连线暂时无法加载', error));

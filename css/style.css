@@ -301,10 +301,15 @@ body.gallery-page {
     transition: color var(--lm-feedback) var(--lm-ease), scale var(--lm-press) var(--lm-ease);
 }
 
-.lm-mark:hover,
 .lm-mark:focus-visible {
     color: var(--ink-gold);
     outline: none;
+}
+@media (hover: hover) {
+    .lm-mark:hover {
+        color: var(--ink-gold);
+        outline: none;
+    }
 }
 
 /* 键盘走到顶栏时要看得出停在哪：鼠标悬停只变亮，键盘焦点再描一圈细金线 */
@@ -330,7 +335,7 @@ body.gallery-page {
 }
 .nav-cursor.is-placed {
     visibility: visible;
-    transition: transform var(--lm-enter) var(--lm-ease);
+    transition: transform var(--lm-travel) var(--lm-spring);
 }
 .nav-items .nav-cursor {
     width: 26px;
@@ -369,14 +374,20 @@ body.gallery-page {
     transition: background var(--lm-feedback) var(--lm-ease);
 }
 
-.lm-tab:hover,
 .lm-tab:focus-visible {
     color: var(--text-primary);
 }
+@media (hover: hover) {
+    .lm-tab:hover {
+        color: var(--text-primary);
+    }
+}
 
 /* 悬停时那颗金点先淡淡地亮一下，提示点下去会到这里 */
-.lm-tab:hover::after {
-    background: rgba(236, 208, 154, 0.38);
+@media (hover: hover) {
+    .lm-tab:hover::after {
+        background: rgba(236, 208, 154, 0.38);
+    }
 }
 
 .lm-tab.is-active {
@@ -410,11 +421,17 @@ body.gallery-page {
     transition: background var(--lm-feedback) var(--lm-ease), border-color var(--lm-feedback) var(--lm-ease), scale var(--lm-press) var(--lm-ease);
 }
 
-.lm-season:hover,
 .lm-season:focus-visible {
     background: var(--love-mist);
     border-color: var(--love-core);
     outline: none;
+}
+@media (hover: hover) {
+    .lm-season:hover {
+        background: var(--love-mist);
+        border-color: var(--love-core);
+        outline: none;
+    }
 }
 
 .lm-season-flower {
@@ -433,6 +450,12 @@ body.gallery-page {
 
 .lm-view[hidden] {
     display: none !important;
+}
+/* 换页时旧的一页先留在原处淡去，不占位置也点不到。 */
+.lm-view.is-leaving {
+    position: absolute;
+    margin: 0;
+    pointer-events: none;
 }
 
 .view-today {
@@ -510,11 +533,17 @@ body.gallery-page {
     transition: border-color var(--lm-feedback) var(--lm-ease), box-shadow var(--lm-feedback) var(--lm-ease), scale var(--lm-press) var(--lm-ease);
 }
 
-.hero-art:hover,
 .hero-art:focus-visible {
     border-color: rgba(236, 208, 154, 0.5);
     box-shadow: 0 50px 90px -40px rgba(0, 0, 0, 0.75), 0 0 40px rgba(236, 208, 154, 0.08);
     outline: none;
+}
+@media (hover: hover) {
+    .hero-art:hover {
+        border-color: rgba(236, 208, 154, 0.5);
+        box-shadow: 0 50px 90px -40px rgba(0, 0, 0, 0.75), 0 0 40px rgba(236, 208, 154, 0.08);
+        outline: none;
+    }
 }
 
 .hero-art img {
@@ -765,25 +794,42 @@ html.vt-arrive .hero-art img {
     transition: background-size var(--lm-feedback) var(--lm-ease);
 }
 
-.hero-action:hover .hero-action-label,
 .hero-action:focus-visible .hero-action-label {
     background-size: 100% 1px;
 }
+@media (hover: hover) {
+    .hero-action:hover .hero-action-label {
+        background-size: 100% 1px;
+    }
+}
 
-.hero-action:hover,
 .hero-action:focus-visible {
     color: var(--text-primary);
     outline: none;
 }
+@media (hover: hover) {
+    .hero-action:hover {
+        color: var(--text-primary);
+        outline: none;
+    }
+}
 
-#today-hero-walk:hover .icon,
 #today-hero-walk:focus-visible .icon {
     transform: translateX(4px);
 }
+@media (hover: hover) {
+    #today-hero-walk:hover .icon {
+        transform: translateX(4px);
+    }
+}
 
-#today-hero-open:hover .icon,
 #today-hero-open:focus-visible .icon {
     transform: scale(1.15);
+}
+@media (hover: hover) {
+    #today-hero-open:hover .icon {
+        transform: scale(1.15);
+    }
 }
 
 /* 月相尺 */
@@ -907,14 +953,22 @@ button.ruler-day {
 }
 
 .ruler-day.is-current .ruler-num,
-button.ruler-day:hover .ruler-num,
 button.ruler-day:focus-visible .ruler-num {
     color: var(--ink-gold);
 }
+@media (hover: hover) {
+    button.ruler-day:hover .ruler-num {
+        color: var(--ink-gold);
+    }
+}
 
-button.ruler-day:hover .ruler-moon,
 button.ruler-day:focus-visible .ruler-moon {
     transform: scale(1.25);
+}
+@media (hover: hover) {
+    button.ruler-day:hover .ruler-moon {
+        transform: scale(1.25);
+    }
 }
 
 button.ruler-day:focus-visible {
@@ -1115,11 +1169,17 @@ button.ruler-day:focus-visible {
     transition: color var(--lm-feedback) var(--lm-ease), border-color var(--lm-feedback) var(--lm-ease), background var(--lm-feedback) var(--lm-ease), scale var(--lm-press) var(--lm-ease);
 }
 
-.month-chip:hover,
 .month-chip:focus-visible {
     color: var(--text-primary);
     border-color: var(--ink-gold-soft);
     outline: none;
+}
+@media (hover: hover) {
+    .month-chip:hover {
+        color: var(--text-primary);
+        border-color: var(--ink-gold-soft);
+        outline: none;
+    }
 }
 
 .month-chip.is-active {
@@ -1241,10 +1301,15 @@ button.ruler-day:focus-visible {
 }
 .in-view .cor-frame:has(.cor-img.has-failed)::after { content: '预览未加载，点开看原画'; }
 
-.cor-item:hover .cor-frame,
 .cor-item:focus-visible .cor-frame {
     transform: translateY(-2px);
     box-shadow: 0 0 0 1px rgba(236, 208, 154, 0.5), 0 50px 80px -36px rgba(0, 0, 0, 0.85);
+}
+@media (hover: hover) {
+    .cor-item:hover .cor-frame {
+        transform: translateY(-2px);
+        box-shadow: 0 0 0 1px rgba(236, 208, 154, 0.5), 0 50px 80px -36px rgba(0, 0, 0, 0.85);
+    }
 }
 
 .cor-item:focus-visible {
@@ -1277,18 +1342,26 @@ button.ruler-day:focus-visible {
     transition: transform var(--lm-feedback) var(--lm-ease);
 }
 
-.cor-item:hover .cor-cap::before,
 .cor-item:focus-visible .cor-cap::before {
     transform: scaleX(1);
+}
+@media (hover: hover) {
+    .cor-item:hover .cor-cap::before {
+        transform: scaleX(1);
+    }
 }
 
 .cor-title {
     transition: color var(--lm-feedback) var(--lm-ease), scale var(--lm-press) var(--lm-ease);
 }
 
-.cor-item:hover .cor-title,
 .cor-item:focus-visible .cor-title {
     color: var(--ink-gold);
+}
+@media (hover: hover) {
+    .cor-item:hover .cor-title {
+        color: var(--ink-gold);
+    }
 }
 
 .cor-cap-row {
@@ -1394,8 +1467,10 @@ button.ruler-day:focus-visible {
     transition: color var(--lm-feedback) var(--lm-ease), scale var(--lm-press) var(--lm-ease);
 }
 
-.corridor-mark:hover {
-    color: var(--ink-gold);
+@media (hover: hover) {
+    .corridor-mark:hover {
+        color: var(--ink-gold);
+    }
 }
 
 /* 引线 + 刻度：从标签垂到进度条上那一天的位置（进度条的线在轨道顶下 30px） */
@@ -1436,8 +1511,10 @@ button.ruler-day:focus-visible {
     color: var(--ink-rose);
 }
 
-.corridor-mark.is-love:hover {
-    color: var(--love-core);
+@media (hover: hover) {
+    .corridor-mark.is-love:hover {
+        color: var(--love-core);
+    }
 }
 
 .corridor-readout {
@@ -1596,11 +1673,17 @@ button.ruler-day:focus-visible {
     color: var(--ink-gold);
 }
 
-.cal-nav-btn:hover:not(:disabled),
 .cal-nav-btn:focus-visible {
     border-color: var(--ink-gold-soft);
     background: rgba(236, 208, 154, 0.06);
     outline: none;
+}
+@media (hover: hover) {
+    .cal-nav-btn:hover:not(:disabled) {
+        border-color: var(--ink-gold-soft);
+        background: rgba(236, 208, 154, 0.06);
+        outline: none;
+    }
 }
 
 .cal-nav-btn .icon { transition: transform var(--lm-feedback) var(--lm-ease); }
@@ -1671,9 +1754,13 @@ button.cal-special-item {
     cursor: pointer;
 }
 
-button.cal-special-item:hover .cal-special-name,
 button.cal-special-item:focus-visible .cal-special-name {
     color: var(--ink-gold);
+}
+@media (hover: hover) {
+    button.cal-special-item:hover .cal-special-name {
+        color: var(--ink-gold);
+    }
 }
 
 button.cal-special-item:focus-visible {
@@ -1770,15 +1857,23 @@ button.cal-special-item:focus-visible {
     transition: transform var(--lm-feedback) var(--lm-ease);
 }
 
-.cal-random:hover,
 .cal-random:focus-visible {
     background: rgba(236, 208, 154, 0.14);
     border-color: var(--ink-gold);
     outline: none;
 }
+@media (hover: hover) {
+    .cal-random:hover {
+        background: rgba(236, 208, 154, 0.14);
+        border-color: var(--ink-gold);
+        outline: none;
+    }
+}
 
-.cal-random:hover .icon {
-    transform: rotate(-12deg) scale(1.15);
+@media (hover: hover) {
+    .cal-random:hover .icon {
+        transform: rotate(-12deg) scale(1.15);
+    }
 }
 
 .cal-board {
@@ -1800,6 +1895,7 @@ button.cal-special-item:focus-visible {
     color: var(--text-muted);
 }
 
+.cal-board { position: relative; }
 .cal-grid {
     margin-top: 18px;
     row-gap: 16px;
@@ -1866,18 +1962,26 @@ button.cal-special-item:focus-visible {
 .cal-win-art img, .cal-special-thumb { opacity: 0; transition: opacity var(--lm-feedback) var(--lm-ease); }
 .cal-win-art img.is-loaded, .cal-special-thumb.is-loaded { opacity: 1; }
 
-.cal-day:hover .cal-win,
 .cal-day:focus-visible .cal-win {
     transform: scale(1.06);
+}
+@media (hover: hover) {
+    .cal-day:hover .cal-win {
+        transform: scale(1.06);
+    }
 }
 
 .cal-day:focus-visible {
     outline: none;
 }
 
-.cal-day:hover .cal-win-edge,
 .cal-day:focus-visible .cal-win-edge {
     background: var(--ink-gold);
+}
+@media (hover: hover) {
+    .cal-day:hover .cal-win-edge {
+        background: var(--ink-gold);
+    }
 }
 
 .cal-num {
@@ -2076,10 +2180,15 @@ body.choosing-season { overflow: hidden; }
     cursor: pointer;
 }
 
-.season-close:hover,
 .season-close:focus-visible {
     border-color: var(--ink-gold);
     outline: none;
+}
+@media (hover: hover) {
+    .season-close:hover {
+        border-color: var(--ink-gold);
+        outline: none;
+    }
 }
 
 .season-options {
@@ -2113,10 +2222,15 @@ body.choosing-season { overflow: hidden; }
 .season-opt[data-season='autumn'] { --opt: #ebc06f; }
 .season-opt[data-season='winter'] { --opt: #c8d6f2; }
 
-.season-opt:hover,
 .season-opt:focus-visible {
     border-color: rgba(236, 208, 154, 0.42);
     outline: none;
+}
+@media (hover: hover) {
+    .season-opt:hover {
+        border-color: rgba(236, 208, 154, 0.42);
+        outline: none;
+    }
 }
 
 .season-opt[aria-checked='true'] {
@@ -2189,9 +2303,16 @@ body.choosing-season { overflow: hidden; }
     .season-opt[data-season='summer'] { --opt: #306d57; }
     .season-opt[data-season='autumn'] { --opt: #885818; }
     .season-opt[data-season='winter'] { --opt: #485e91; }
-    .season-opt:hover, .season-opt:focus-visible, .season-opt[aria-checked='true'] {
+    .season-opt:focus-visible,
+    .season-opt[aria-checked='true'] {
         border-color: var(--opt);
         background: #fffdf9;
+    }
+    @media (hover: hover) {
+        .season-opt:hover {
+            border-color: var(--opt);
+            background: #fffdf9;
+        }
     }
 }
 
@@ -2269,13 +2390,6 @@ body.modal-open .timeline-strip {
     z-index: 300;
 }
 
-@media (min-width: 901px) {
-    /* 底部留出胶卷条的位置，避免大图底部被覆盖；顶部给右上角的关闭键留白 */
-    body.modal-open .detail-modal {
-        padding: 76px 96px 140px;
-    }
-}
-
 .timeline-nav-btn {
     flex: none;
     width: 36px;
@@ -2296,12 +2410,19 @@ body.modal-open .timeline-strip {
     height: 16px;
 }
 
-.timeline-nav-btn:hover,
 .timeline-nav-btn:focus-visible {
     border-color: var(--ink-gold);
     color: var(--ink-gold);
     background: rgba(236, 208, 154, 0.06);
     outline: none;
+}
+@media (hover: hover) {
+    .timeline-nav-btn:hover {
+        border-color: var(--ink-gold);
+        color: var(--ink-gold);
+        background: rgba(236, 208, 154, 0.06);
+        outline: none;
+    }
 }
 
 .timeline-container {
@@ -2370,13 +2491,17 @@ body.modal-open .timeline-strip {
     transition: color var(--lm-feedback) var(--lm-ease), scale var(--lm-press) var(--lm-ease);
 }
 
-.timeline-thumb:hover .tl-frame {
-    opacity: 0.9;
-    transform: translateY(-3px);
+@media (hover: hover) {
+    .timeline-thumb:hover .tl-frame {
+        opacity: 0.9;
+        transform: translateY(-3px);
+    }
 }
 
-.timeline-thumb:hover .tl-date {
-    color: var(--text-primary);
+@media (hover: hover) {
+    .timeline-thumb:hover .tl-date {
+        color: var(--text-primary);
+    }
 }
 
 .timeline-thumb.selected .tl-frame {
@@ -2412,41 +2537,65 @@ body.modal-open .timeline-strip {
     DETAIL MODAL · 看画（2026-10 星夜园林）
     展厅式：同一幅画的深色晕染铺满屏幕，画装细金框，
     旁边一张米色展签（日期 → 第几天 · 第几封 → 今日份爱你 → 主题 → 落款与印章）。
-    展签不压画；长信在展签里从顶部开始、可滚动。
+    展签不压画；长信在展签里从顶部开始、可滚动。顶部给关闭键、底部给胶卷条留位。
     ============================================================ */
 .detail-modal {
     position: fixed;
     inset: 0;
-    background: var(--modal-overlay);
     display: flex;
-    opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    touch-action: pan-y pinch-zoom;
-    transition: opacity var(--lm-feedback) var(--lm-ease), visibility 0s linear var(--lm-feedback);
+    /* 画和画外的空白都由页面跟手，展签里照常上下滚 */
+    touch-action: pinch-zoom;
     align-items: center;
     justify-content: center;
-    padding: 76px 96px 150px;
+    padding: 76px 96px 140px;
     z-index: 200;
     isolation: isolate;
     overflow: hidden;
 }
 
-.detail-modal::after {
-    content: '';
+/* 收起时画还在往回落，弹窗等它落定再撤；这时点击已经交还给页面。 */
+.detail-modal.open,
+.detail-modal.is-landing {
+    visibility: visible;
+}
+
+.detail-modal.open { pointer-events: auto; }
+
+/* 夜色单独一层：画在飞的时候只有它在变暗变亮，画本身始终实实在在。
+   --pull 是手指把画往下拉了多少，拉得越远，后面的页面露得越多。 */
+.detail-scrim {
     position: absolute;
     inset: 0;
     z-index: -1;
-    background: radial-gradient(70% 70% at 50% 45%, rgba(13, 8, 22, 0) 0%, rgba(13, 8, 22, 0.7) 100%);
+    background: var(--modal-overlay);
+    opacity: 0;
     pointer-events: none;
+    transition: opacity var(--lm-enter) var(--lm-ease);
 }
 
-.detail-modal.open {
-    opacity: 1;
-    visibility: visible;
-    pointer-events: auto;
-    transition-delay: 0s;
+.detail-scrim::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(70% 70% at 50% 45%, rgba(13, 8, 22, 0) 0%, rgba(13, 8, 22, 0.7) 100%);
 }
+
+.detail-modal.open .detail-scrim { opacity: calc(1 - var(--pull, 0) * .85); }
+
+/* 画先到，展签和关闭键随后；收起时它们先走。 */
+.detail-side,
+.detail-close {
+    opacity: 0;
+}
+
+.detail-modal.open :is(.detail-side, .detail-close) { opacity: calc(1 - var(--pull, 0) * 5); }
+
+/* 往下拉、往回落的时候，画在最上面。 */
+.detail-modal:is(.is-pulled, .is-landing) .detail-media { z-index: 1; }
+
+.detail-modal.is-pulled :is(.detail-scrim, .detail-side, .detail-close) { transition: none; }
 
 .detail-dialog {
     position: relative;
@@ -2468,10 +2617,11 @@ body.modal-open .timeline-strip {
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: transform var(--lm-enter) var(--lm-ease);
+    /* 画面上的左右滑、下拉都由画自己跟手；长信仍可在展签里上下滚 */
+    touch-action: pinch-zoom;
 }
+.detail-modal.is-zoomed, .detail-modal.is-zoomed :is(.detail-media, .detail-body) { touch-action: auto; }
 
-.detail-media.is-dragging { transition: none; }
 /* 状态覆盖在画框内，慢图和重试都不挤动信纸。 */
 .art-status[hidden] { display: none; }
 .art-status, .art-status.retry-link {
@@ -2487,17 +2637,21 @@ body.modal-open .timeline-strip {
     color: #f6ede4;
     white-space: nowrap;
     font-size: clamp(.76rem, 3.7vw, .95rem);
-    animation: lm-appear var(--lm-feedback) var(--lm-ease);
 }
+/* 已经有小图垫着时，提示让到画的下沿。 */
+.art-status.is-low { top: auto; bottom: 22px; transform: translateX(-50%); }
 .art-status:not(button) { pointer-events: none; }
 .hero-stage { position: relative; }
 #hero-loading, #hero-retry { grid-area: art; }
 .detail-media img.has-failed, .hero-art img.has-failed { visibility: hidden; }
+#detail-image.is-waiting { opacity: 0; }
 
 #detail-neighbour {
     position: absolute;
     top: 50%;
     left: 50%;
+    max-width: none;
+    max-height: none;
     transform: translate(calc(-50% + var(--neighbour-x)), -50%);
     pointer-events: none;
 }
@@ -2559,7 +2713,9 @@ body.modal-open .timeline-strip {
     color: var(--paper-ink);
     border-radius: 3px;
     box-shadow: 0 40px 80px -24px rgba(0, 0, 0, 0.85);
+    transition: opacity var(--lm-leave) var(--lm-ease);
 }
+.detail-modal.open .detail-side { transition: opacity var(--lm-enter) var(--lm-ease) var(--lm-press); }
 
 .detail-postmark {
     position: absolute;
@@ -2645,18 +2801,27 @@ body.modal-open .timeline-strip {
     transition: transform var(--lm-feedback) var(--lm-ease);
 }
 
-.pager-btn:hover:not(:disabled),
 .pager-btn:focus-visible {
     color: var(--ink-gold);
     outline: none;
 }
-
-#detail-prev:hover:not(:disabled) .icon {
-    transform: translateX(-4px);
+@media (hover: hover) {
+    .pager-btn:hover:not(:disabled) {
+        color: var(--ink-gold);
+        outline: none;
+    }
 }
 
-#detail-next:hover:not(:disabled) .icon {
-    transform: translateX(4px);
+@media (hover: hover) {
+    #detail-prev:hover:not(:disabled) .icon {
+        transform: translateX(-4px);
+    }
+}
+
+@media (hover: hover) {
+    #detail-next:hover:not(:disabled) .icon {
+        transform: translateX(4px);
+    }
 }
 
 .pager-btn:focus-visible .num {
@@ -2678,7 +2843,7 @@ body.modal-open .timeline-strip {
 }
 
 /* 图片沿共享画框打开时，展签只出现一次。 */
-html.vt-detail .detail-modal, html.vt-arrive .detail-modal { transition: none; }
+html.vt-arrive .detail-modal, html.vt-arrive .detail-modal > *, html.vt-arrive .detail-side { transition: none; }
 
 /* 关闭：钉在屏幕右上角（弹窗本身铺满屏幕） */
 .detail-close {
@@ -2695,7 +2860,7 @@ html.vt-detail .detail-modal, html.vt-arrive .detail-modal { transition: none; }
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    transition: border-color var(--lm-feedback) var(--lm-ease), background var(--lm-feedback) var(--lm-ease), scale var(--lm-press) var(--lm-ease);
+    transition: opacity var(--lm-leave) var(--lm-ease), border-color var(--lm-feedback) var(--lm-ease), background var(--lm-feedback) var(--lm-ease), scale var(--lm-press) var(--lm-ease);
     z-index: 3;
 }
 
@@ -2704,17 +2869,24 @@ html.vt-detail .detail-modal, html.vt-arrive .detail-modal { transition: none; }
     height: 18px;
 }
 
-.detail-close:hover,
 .detail-close:focus-visible {
     border-color: var(--ink-gold);
     background: rgba(236, 208, 154, 0.1);
     outline: none;
+}
+@media (hover: hover) {
+    .detail-close:hover {
+        border-color: var(--ink-gold);
+        background: rgba(236, 208, 154, 0.1);
+        outline: none;
+    }
 }
 
 .detail-body {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    touch-action: pan-y pinch-zoom;
     display: flex;
     flex-direction: column;
     padding: 18px 24px 22px;
@@ -2889,8 +3061,10 @@ body.modal-open {
     transition: transform var(--lm-feedback) var(--lm-ease), filter var(--lm-feedback) var(--lm-ease);
 }
 
-.sunflower-icon:hover {
-    transform: scale(1.1);
+@media (hover: hover) {
+    .sunflower-icon:hover {
+        transform: scale(1.1);
+    }
 }
 
 
@@ -3222,8 +3396,10 @@ body.modal-open {
         height: min(var(--cor-h), calc(var(--cor-w) / var(--r, 1.7778)));
     }
 
-    .cor-item:hover .cor-frame {
-        transform: none;
+    @media (hover: hover) {
+        .cor-item:hover .cor-frame {
+            transform: none;
+        }
     }
 
     /* 一屏一幅时竖排月份会被切掉半个：月份交给顶上的月份条 */
@@ -3354,7 +3530,10 @@ body.modal-open {
 
     .season-sheet.open {
         transform: translateY(0);
+        transition: transform var(--lm-travel) var(--lm-spring), opacity var(--lm-press) var(--lm-ease);
     }
+    .season-sheet.is-pulled { transition: none; }
+    .season-head { touch-action: none; }
 
     .season-options {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3481,8 +3660,7 @@ body.modal-open {
    胶卷条收起（左右滑、键盘 ← → 照样能翻）
    ============================================================ */
 @media (orientation: landscape) and (max-height: 520px) {
-    .detail-modal,
-    body.modal-open .detail-modal {
+    .detail-modal {
         padding:
             max(12px, env(safe-area-inset-top)) max(72px, calc(env(safe-area-inset-right) + 60px)) max(12px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
     }
@@ -3556,7 +3734,6 @@ body.modal-open {
     outline: 2px solid var(--ink-gold);
     outline-offset: -2px;
 }
-#catalog-error:not([hidden]) { animation: lm-appear var(--lm-feedback) var(--lm-ease); }
 #catalog-error { gap: 12px; }
 @media (max-width: 359px) {
     .cal-nav { gap: 5px; }

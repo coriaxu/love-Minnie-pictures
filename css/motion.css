@@ -1,11 +1,20 @@
-/* 同一种变化用同一种节奏。按下最快，只有同一幅画在两处之间移动时才给更长时间。 */
+/* 全站只有这一套节奏。
+   按下 90：手指下去就有回应。  反馈 160：颜色、勾选、提示。  离开 120：退场总比进场快。
+   出现 220：新内容进来。  移动 460：同一样东西从一处到另一处，走弹簧，前 200 毫秒走完八成。
+   方向只表达时间：往前翻从左边来，往后翻从右边来。 */
 :root {
     --lm-press: 90ms;
+    --lm-leave: 120ms;
     --lm-feedback: 160ms;
     --lm-enter: 220ms;
-    --lm-travel: 340ms;
+    --lm-travel: 460ms;
     --lm-ease: cubic-bezier(.22, .74, .22, 1);
     --lm-in-out: cubic-bezier(.4, 0, .2, 1);
+    --lm-spring: cubic-bezier(.2, .84, .24, 1);
+}
+@supports (transition-timing-function: linear(0, 1)) {
+    /* 临界阻尼弹簧，不回弹。js/motion.js 里 spring() 在没有初速度时就是这一条。 */
+    :root { --lm-spring: linear(0, .05, .159, .287, .414, .528, .627, .708, .775, .827, .868, .901, .925, .944, .958, .969, .977, .983, .987, .991, .993, .995, .996, .997, 1); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -21,6 +30,23 @@
     :where(.hero-art, .cor-item, .home-moon):active { scale: 1; }
 }
 
+/* 换内容时退场的那一份：脱离版面，只负责把旧内容送走。 */
+.lm-leaving {
+    position: absolute !important;
+    left: 0;
+    top: 0;
+    margin: 0 !important;
+    box-sizing: border-box;
+    pointer-events: none;
+}
+
+/* 浮在内容上的状态提示和随时来去的小按钮：显示和收起都有交代。 */
+.lm-fades {
+    transition: opacity var(--lm-feedback) var(--lm-ease), scale var(--lm-press) var(--lm-ease), display var(--lm-feedback) allow-discrete;
+}
+.lm-fades[hidden] { opacity: 0; transition-duration: var(--lm-leave), var(--lm-press), var(--lm-leave); }
+@starting-style { .lm-fades:not([hidden]) { opacity: 0; } }
+
 ::view-transition { pointer-events: none; }
 /* 两张页面快照同速交接，避免中间漏出一帧空底。 */
 ::view-transition-old(root) { animation: lm-leave var(--lm-enter) var(--lm-ease) both; }
@@ -29,7 +55,7 @@
 
 ::view-transition-group(lm-art) {
     animation-duration: var(--lm-travel);
-    animation-timing-function: var(--lm-in-out);
+    animation-timing-function: var(--lm-spring);
     overflow: clip;
 }
 
@@ -41,21 +67,25 @@
     mix-blend-mode: plus-lighter;
 }
 
-::view-transition-old(lm-art) { animation: lm-leave var(--lm-travel) var(--lm-in-out) both; }
-::view-transition-new(lm-art) { animation: lm-appear var(--lm-travel) var(--lm-in-out) both; }
+::view-transition-old(lm-art) { animation: lm-leave var(--lm-enter) var(--lm-ease) both; }
+::view-transition-new(lm-art) { animation: lm-appear var(--lm-enter) var(--lm-ease) both; }
 
 ::view-transition-group(lm-letter) { z-index: 2; }
-::view-transition-old(lm-letter) { animation: lm-leave var(--lm-feedback) var(--lm-ease) both; }
-::view-transition-new(lm-letter) { animation: lm-appear var(--lm-enter) var(--lm-ease) both; }
+::view-transition-old(lm-letter) { animation: lm-leave var(--lm-leave) var(--lm-ease) both; }
+::view-transition-new(lm-letter) { animation: lm-appear var(--lm-enter) var(--lm-ease) var(--lm-press) both; }
 html.vt-arrive:has(.gallery-page)::view-transition-image-pair(lm-art) {
-    animation: lm-open-window var(--lm-travel) var(--lm-in-out) both;
+    animation: lm-open-window var(--lm-travel) var(--lm-spring) both;
 }
 html.vt-arrive:has(.home-page)::view-transition-image-pair(lm-art) {
-    animation: lm-open-window var(--lm-travel) var(--lm-in-out) reverse both;
+    animation: lm-close-window var(--lm-travel) var(--lm-spring) both;
 }
 @keyframes lm-open-window {
     from { clip-path: inset(0 round 50%); }
     to { clip-path: inset(0 round 2px); }
+}
+@keyframes lm-close-window {
+    from { clip-path: inset(0 round 2px); }
+    to { clip-path: inset(0 round 50%); }
 }
 
 @keyframes lm-leave { to { opacity: 0; } }
@@ -77,7 +107,11 @@ html { background-color: #150d21; }
 }
 
 /* 节日装饰让开阅读和触屏手势，只用鼠标时保留花瓣彩蛋。 */
+:is(#anniversary-effects, #anniversary-text) {
+    transition: opacity var(--lm-enter) var(--lm-ease), visibility var(--lm-enter) !important;
+}
 body:is(.d6k-active, .modal-open, .choosing-season, .is-holding, .is-turning) :is(#anniversary-effects, #anniversary-text) {
+    opacity: 0 !important;
     visibility: hidden;
 }
 @media (hover: hover) and (pointer: fine) {

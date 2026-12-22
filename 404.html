@@ -22,7 +22,7 @@
                 ['icon', 'images/sunflower.svg', 'image/svg+xml'],
                 ['apple-touch-icon', 'images/app-icon-180.png'],
                 ['stylesheet', 'fonts/wenkai/lxgwwenkaiscreen.css'],
-                ['stylesheet', 'css/motion.css?v=2']
+                ['stylesheet', 'css/motion.css?v=3']
             ].forEach(function (item) {
                 var link = document.createElement('link');
                 link.rel = item[0];
@@ -160,11 +160,17 @@
             .window { width: min(28svh, 124px); }
         }
 
-        a:hover,
         a:focus-visible {
             background: rgba(236, 208, 154, 0.14);
             border-color: var(--gold);
             outline: none;
+        }
+
+        @media (hover: hover) {
+            a:hover {
+                background: rgba(236, 208, 154, 0.14);
+                border-color: var(--gold);
+            }
         }
 
     </style>
