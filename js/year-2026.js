@@ -57,9 +57,10 @@
     const dates = new Map([
         ['2025-12-31', '礼物中间，两个人坐在一起读信'],
         ['2026-01-01', '两个人牵着手，望着城堡上空的 2026 年烟花'],
-        ...memories
+        ...memories,
+        [eve, '两只小熊披着同一条格子毯，坐在红椅子上看星轨和烟花'],
+        [first, '两只小熊捧着热饮看雪山日出，晨曦上方写着 Happy New Year 2027']
     ]);
-    const closing = memories.at(-1)[0];
     const caption = row => {
         const text = row.loveLetter || '';
         if (row.date === '2026-01-01' && text.includes('平平安安，幸福健康')) return '平平安安，幸福健康';
@@ -75,7 +76,7 @@
     const arrival = $('arrival');
     $('home').href = url('index.html');
 
-    let now, scene, selected, catalog, poll, request, count = 0;
+    let now, scene, picked, catalog, poll, request, count = 0;
     function message(text) {
         notice.hidden = !text;
         notice.querySelector('span').textContent = text;
@@ -84,7 +85,6 @@
     function select(date) {
         const row = catalog.get(date);
         if (!row) return;
-        selected = date;
         for (const btn of strip.children) btn.setAttribute('aria-pressed', String(btn.dataset.date === date));
         // 换画时先用已加载的小图。每次选择有独立的图像节点，慢图不能改掉下一封。
         const small = new Image();
@@ -107,7 +107,10 @@
         picture.replaceChildren(small);
         $('when').dateTime = date;
         $('when').textContent = displayDate(date);
-        $('words').textContent = caption(row);
+        // 跨年两封的正文已经写进标题，画下只留原信的开头。
+        const words = caption(row);
+        const heading = $('title').textContent.replace(/[，。]/g, '');
+        $('words').textContent = date === scene && words && heading.includes(words) ? '今日份爱你' : words;
         $('when').parentElement.hidden = false;
         message('');
         full.src = original(row);
@@ -121,9 +124,9 @@
         $('scene').dateTime = scene;
         $('scene').textContent = displayDate(scene);
         $('title').textContent = newYear ? '昨天说的明年，到了。' : '熊老婆，明年还坐这儿。';
+        // 跨年夜是第 365 天。年末这封真正到齐后，再把天数换成封数。
         $('line').textContent = newYear ? '熊老婆，新年好。灯还亮着呢。' :
-            count === 365 ? '365 封画信，刚好一整年。' :
-            count ? '这一年，已经给你写了 ' + count + ' 封画信。' : '陪你看星星，也陪你等新年。';
+            count === 365 ? '365 封画信，刚好一整年。' : '365 天，刚好一整年。';
         other.hidden = now < first;
         other.textContent = newYear ? '翻回跨年夜' : '翻到元旦';
         arrival.hidden = !catalog?.has(scene);
@@ -133,7 +136,9 @@
         } else arrival.removeAttribute('href');
         drawStars();
         if (!catalog) return;
-        const choices = [yearAgo, ...memories.map(([day]) => day)].filter(day => catalog.has(day));
+        // 新画到了就摆在最前面。元旦等信时留着跨年夜的画，手动点开的旧信不被刷新打断。
+        const newest = catalog.has(scene) ? scene : eve;
+        const choices = [yearAgo, ...memories.map(([day]) => day), newest].filter(day => catalog.has(day));
         if (!choices.length) return message('还没有找到这些画信。');
         const buttons = choices.map(date => {
             const row = catalog.get(date);
@@ -147,16 +152,19 @@
             img.onerror = () => { img.onerror = null; img.src = original(row); };
             img.src = thumb(row);
             button.append(img, label);
-            button.addEventListener('click', () => select(date));
+            button.addEventListener('click', () => {
+                picked = date;
+                select(date);
+            });
             return button;
         });
         strip.replaceChildren(...buttons);
-        select(choices.includes(selected) ? selected : choices.at(-1));
+        select(choices.includes(picked) ? picked : choices.at(-1));
     }
 
     other.addEventListener('click', () => {
         scene = scene === eve ? first : eve;
-        selected = closing;
+        picked = null;
         paint();
     });
     strip.addEventListener('keydown', event => {
@@ -184,7 +192,7 @@
                 if (row?.filename && validDate(row.date) && row.date <= now && row.date <= first) next.set(row.date, row);
             }
             if (!next.size) throw new Error('empty');
-            const changed = [eve, first, ...dates.keys()].some(day =>
+            const changed = [...dates.keys()].some(day =>
                 JSON.stringify(catalog?.get(day)) !== JSON.stringify(next.get(day)));
             const total = [...next.keys()].filter(day => day.startsWith('2026-')).length;
             if (!catalog || count !== total || changed || !notice.hidden) {
@@ -246,7 +254,7 @@
     observeDate(day => {
         if (!now || (now < first && day >= first)) {
             scene = day >= first && day < archive ? first : eve;
-            selected = closing;
+            picked = null;
         }
         if (day !== now) {
             now = day;
