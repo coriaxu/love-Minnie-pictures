@@ -20,7 +20,7 @@
     <link rel="preload" href="fonts/memorial/bodoni-moda-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="fonts/wenkai/lxgwwenkaiscreen.css">
     <link rel="stylesheet" href="css/motion.css?v=4">
-    <link rel="stylesheet" href="css/home.css?v=2.8">
+    <link rel="stylesheet" href="css/home.css?v=2.9">
     <link rel="stylesheet" href="css/day-6000.css?v=12.7">
     <link rel="stylesheet" href="css/love-17.css?v=7">
     <link rel="prefetch" href="gallery.html">
@@ -45,6 +45,7 @@
                 <a class="home-top-link" href="gallery.html#calendar" data-gallery-link>画历</a>
                 <span class="home-season" id="home-season" hidden></span>
                 <button type="button" id="day-6000-archive" class="home-archive js-d6k" hidden>6000 天</button>
+                <a href="year-2026.html" class="home-archive" data-year="archive" aria-label="回看 2026 年跨年画信" hidden>2026 年</a>
             </div>
         </header>
 
@@ -125,6 +126,10 @@
                     <span id="home-cta-label">拆开今天的画信</span>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6.5 18.5 12 13 17.5" /></svg>
                 </a>
+                <a href="year-2026.html" class="home-year" data-year="live" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3C11 11 12 12 20 13C12 14 11 15 10 23C9 15 8 14 0 13C8 12 9 11 10 3ZM19 0L20 4L24 5L20 6L19 10L18 6L14 5L18 4Z"/></svg>
+                    我们的一整年
+                </a>
                 <div class="home-assist">
                     <button type="button" class="home-back home-back-quiet js-back">回到今天</button>
                     <ul class="home-hints">
@@ -145,11 +150,12 @@
             </div>
         </main>
 
-        <!-- 手机底部：长廊 · 画历 · 6000 天 -->
+        <!-- 手机底部：画廊与纪念日回看 -->
         <nav class="home-foot-nav" aria-label="更多">
             <a class="home-foot-link" href="gallery.html#corridor" data-gallery-link>长廊</a>
             <a class="home-foot-link" href="gallery.html#calendar" data-gallery-link>画历</a>
             <button type="button" class="home-foot-link js-d6k" hidden>6000 天</button>
+            <a href="year-2026.html" class="home-foot-link" data-year="archive" aria-label="回看 2026 年跨年画信" hidden>2026 年</a>
         </nav>
 
         <!-- 桌面底部 -->
@@ -165,6 +171,7 @@
 
     <script src="js/motion.js?v=3"></script>
     <script src="js/home.js?v=3.1"></script>
+    <script src="js/year-2026.js?v=1" defer></script>
     <span id="home-placed" hidden></span>
     <script src="js/day-6000.js?v=12.5" defer></script>
     <script src="js/anniversary-effects.js?v=12.1" defer></script>

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#15142d">
+    <meta name="robots" content="noindex, nofollow">
+    <title>明年还坐这儿 · Love Minnie</title>
+    <link rel="icon" href="images/sunflower.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="images/app-icon-180.png">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="preload" href="data.json" as="fetch" crossorigin>
+    <link rel="stylesheet" href="fonts/wenkai/lxgwwenkaiscreen.css">
+    <link rel="stylesheet" href="css/motion.css?v=4">
+    <link rel="stylesheet" href="css/year-2026.css?v=1">
+    <script src="js/year-2026.js?v=1" defer></script>
+</head>
+<body>
+    <canvas id="sky" aria-hidden="true"></canvas>
+    <header>
+        <a id="home" href="index.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>回到星盘</a>
+        <span class="mark">LOVE MINNIE</span>
+        <button id="other" type="button" hidden>翻回跨年夜</button>
+    </header>
+    <main id="year-letter">
+        <div class="greeting" aria-live="polite" aria-atomic="true">
+            <time id="scene"></time>
+            <h1 id="title">熊老婆，明年还坐这儿。</h1>
+            <p id="line">陪你看星星，也陪你等新年。</p>
+        </div>
+        <figure>
+            <div class="picture">
+                <a id="enlarge" aria-label="打开这封画信的大图"></a>
+            </div>
+            <figcaption aria-live="polite" aria-atomic="true" hidden>
+                <time id="when"></time><i aria-hidden="true"></i><span id="words"></span>
+            </figcaption>
+        </figure>
+        <div class="selection">
+            <div id="moons" role="group" aria-label="重读画信"></div>
+            <div id="notice" role="status" hidden><span></span> <button id="retry" type="button">再试一次</button></div>
+            <a id="arrival" hidden></a>
+        </div>
+        <noscript>请开启 JavaScript 查看跨年画信，或<a href="gallery.html">直接打开画廊</a>。</noscript>
+    </main>
+</body>
+</html>

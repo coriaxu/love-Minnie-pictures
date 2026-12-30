@@ -222,6 +222,40 @@ body.home-page {
     background: rgba(236, 208, 154, 0.06);
     outline: none;
 }
+
+/* 跨年入口不接管月洞窗。活动结束后，与 6000 天并排存放。 */
+[data-year] { text-decoration: none; white-space: nowrap; }
+[data-year][hidden] { display: none !important; }
+.home-year {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 44px;
+    padding: 0 18px;
+    border: 1px solid var(--gold-3);
+    border-radius: 99px;
+    color: var(--gold);
+    font-size: .96rem;
+    letter-spacing: .12em;
+    background: linear-gradient(105deg, #ebbe7221, #e4a8bd0a);
+}
+.home-year svg { width: 16px; height: 16px; fill: currentColor; }
+.home-year:hover, .home-year:focus-visible { border-color: var(--gold-2); }
+@media (max-width: 420px) {
+    .home-foot-nav:has([data-year]:not([hidden])) .home-foot-link {
+        padding-inline: 2.4vw;
+        font-size: .86rem;
+        letter-spacing: .05em;
+    }
+    .home-foot-nav:has([data-year]:not([hidden])) .home-foot-link + .home-foot-link::before {
+        margin-inline: -2.4vw 2.4vw;
+    }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+    .home-top:has([data-year]:not([hidden])) { flex-wrap: wrap; row-gap: 0; }
+    .home-top-end:has([data-year]:not([hidden])) { gap: 3px; flex-wrap: wrap; }
+    .home-top-end:has([data-year]:not([hidden])) > * { padding-inline: 9px; }
+}
 @media (hover: hover) {
     .home-archive:hover {
         color: var(--gold);
